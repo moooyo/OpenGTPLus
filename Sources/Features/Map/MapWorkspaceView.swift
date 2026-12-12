@@ -10,6 +10,7 @@ struct MapWorkspaceView: View {
 
     @Namespace private var mapScope
     @State private var lockFeedbackTrigger = 0
+    @State private var controlFeedbackTrigger = 0
     @State private var isMapMoving = false
 
     private var isBluetoothUnavailable: Bool {
@@ -91,12 +92,16 @@ struct MapWorkspaceView: View {
 
                         MapFavoriteCircleButton(
                             coordinator: coordinator,
-                            action: onTapSaveFavorite
+                            action: {
+                                controlFeedbackTrigger += 1
+                                onTapSaveFavorite()
+                            }
                         )
 
                         MapAltitudeCircleButton(
                             altitudeMeters: coordinator.targetAltitudeMeters
                         ) {
+                            controlFeedbackTrigger += 1
                             coordinator.activeModal = .altitude
                         }
                     }
@@ -106,6 +111,7 @@ struct MapWorkspaceView: View {
             }
             .mapScope(mapScope)
             .sensoryFeedback(.impact(flexibility: .soft), trigger: lockFeedbackTrigger)
+            .sensoryFeedback(.selection, trigger: controlFeedbackTrigger)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     DongleStatusPill(

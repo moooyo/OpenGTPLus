@@ -76,4 +76,17 @@ struct AppCoordinatorTests {
         coordinator.syncInitialAltitudeFromSensor(20.0)
         #expect(coordinator.targetAltitudeMeters == 128.6)
     }
+
+    @Test("Centers once on initial real location fix without overriding subsequent user navigation")
+    func initialLocationAutoCenter() {
+        let coordinator = AppCoordinator()
+        let shanghai = GeoCoordinate(latitude: 31.230416, longitude: 121.473701)
+        coordinator.centerOnInitialLocationIfNeeded(shanghai)
+        #expect(abs(coordinator.targetWGS84.latitude - shanghai.latitude) < 1e-4)
+
+        // Second fix must not yank the user back
+        let tokyo = GeoCoordinate(latitude: 35.658581, longitude: 139.745433)
+        coordinator.centerOnInitialLocationIfNeeded(tokyo)
+        #expect(abs(coordinator.targetWGS84.latitude - shanghai.latitude) < 1e-4)
+    }
 }

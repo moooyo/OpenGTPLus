@@ -190,6 +190,13 @@ private struct AltitudePopoverSheet: View {
             .navigationTitle("Altitude")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        applyTextInput()
+                        isInputFocused = false
+                    }
+                }
                 if coordinator.bleManager.state.isReady {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Send") {

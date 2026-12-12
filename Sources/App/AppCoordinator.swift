@@ -91,13 +91,14 @@ public final class AppCoordinator {
     public var targetAltitudeMeters: Double = 0.0
     public var hasUserCustomizedAltitude = false
     public var sendAltitudeWithLocation = true
-    public var isAltitudePanelExpanded = false
     public var searchQuery = ""
 
     public var activeModal: ActiveModal?
     public var showSaveFavoriteAlert = false
 
     private var lastProgrammaticDisplayCenter: GeoCoordinate?
+    private var hasCenteredOnInitialFix = false
+    private var hasUserInteractedWithMap = false
 
     public init() {
         let initialWGS = GeoCoordinate(latitude: 37.334606, longitude: -122.009102)
@@ -113,6 +114,9 @@ public final class AppCoordinator {
         self.currentMapRegion = region
         self.mapCameraPosition = .region(region)
 
+        self.locationMonitor.onLocationUpdate = { [weak self] wgs84 in
+            self?.centerOnInitialLocationIfNeeded(wgs84)
+        }
         self.locationMonitor.onAltitudeUpdate = { [weak self] measuredMeters in
             self?.syncInitialAltitudeFromSensor(measuredMeters)
         }
@@ -121,6 +125,13 @@ public final class AppCoordinator {
     public func startServices() {
         bleManager.start()
         locationMonitor.start()
+    }
+
+    /// Centers the map once on the user's real location at launch if they haven't already panned/picked a spot.
+    public func centerOnInitialLocationIfNeeded(_ wgs84: GeoCoordinate) {
+        guard !hasCenteredOnInitialFix, !hasUserInteractedWithMap, wgs84.isValid else { return }
+        hasCenteredOnInitialFix = true
+        focus(onWGS84: wgs84)
     }
 
     /// Automatically adopts the iPhone's live CoreLocation altitude until the user manually edits it.
@@ -173,6 +184,9 @@ public final class AppCoordinator {
         currentMapRegion = region
         let next = GeoCoordinate(latitude: region.center.latitude, longitude: region.center.longitude)
         guard next.isValid else { return }
+        if CoordinateTransform.distanceMeters(from: mapCenterDisplayCoordinate, to: next) > 30.0 {
+            hasUserInteractedWithMap = true
+        }
         mapCenterDisplayCoordinate = next
 
         if let anchored = lastProgrammaticDisplayCenter,
@@ -195,6 +209,7 @@ public final class AppCoordinator {
         label: String? = nil
     ) {
         guard display.isValid else { return }
+        hasUserInteractedWithMap = true
         if let altitudeMeters, let safeAlt = GTPlusProtocol.sanitizeAltitude(altitudeMeters) {
             hasUserCustomizedAltitude = true
             targetAltitudeMeters = (safeAlt * 10.0).rounded() / 10.0

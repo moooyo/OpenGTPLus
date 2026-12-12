@@ -15,6 +15,9 @@ public final class LiveLocationMonitor {
     public private(set) var lastUpdated: Date?
     public private(set) var lastError: String?
 
+    /// Invoked on `@MainActor` whenever a valid coordinate fix arrives.
+    public var onLocationUpdate: ((GeoCoordinate) -> Void)?
+
     /// Invoked on `@MainActor` whenever a valid altitude measurement arrives.
     public var onAltitudeUpdate: ((Double) -> Void)?
 
@@ -86,6 +89,7 @@ public final class LiveLocationMonitor {
         lastUpdated = latest.timestamp
         lastError = nil
 
+        onLocationUpdate?(coord)
         if let validAltitude {
             onAltitudeUpdate?(validAltitude)
         }

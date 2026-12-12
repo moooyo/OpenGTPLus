@@ -154,6 +154,15 @@ struct SettingsTabView: View {
                 .listSectionSeparator(.hidden)
             }
             .listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        isAltitudeFocused = false
+                    }
+                }
+            }
             .onAppear {
                 altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
             }

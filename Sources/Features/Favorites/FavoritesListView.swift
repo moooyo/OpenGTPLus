@@ -255,18 +255,29 @@ struct FavoritesListView: View {
             && (editAltitudeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || parsedAlt != nil)
 
         return NavigationStack {
-            Form {
-                Section("Location") {
+            List {
+                Section {
                     TextField("Location name", text: $editName)
+                        .padding(.vertical, 4)
                     TextField("Note (optional)", text: $editNote)
+                        .padding(.vertical, 4)
+                } header: {
+                    sectionHeader("Location")
                 }
+                .listSectionSeparator(.hidden)
 
-                Section("Altitude (m)") {
+                Section {
                     TextField("45.0", text: $editAltitudeText)
                         .keyboardType(.numbersAndPunctuation)
                         .font(.body.monospacedDigit())
+                        .padding(.vertical, 4)
+                } header: {
+                    sectionHeader("Altitude (m)")
                 }
+                .listSectionSeparator(.hidden)
             }
+            .listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Edit Favorite")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

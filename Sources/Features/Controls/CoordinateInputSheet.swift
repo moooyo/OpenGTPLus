@@ -35,8 +35,8 @@ struct CoordinateInputSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Coordinates") {
+            List {
+                Section {
                     HStack(spacing: 8) {
                         TextField("39.908722, 116.397499", text: $coordinateText)
                             .textInputAutocapitalization(.never)
@@ -52,6 +52,7 @@ struct CoordinateInputSheet: View {
                         .buttonBorderShape(.capsule)
                         .controlSize(.small)
                     }
+                    .padding(.vertical, 4)
 
                     Picker("Input Datum", selection: $datum) {
                         ForEach(CoordinateDatum.allCases) { item in
@@ -59,27 +60,41 @@ struct CoordinateInputSheet: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .padding(.vertical, 4)
+                } header: {
+                    sectionHeader("Coordinates")
                 }
+                .listSectionSeparator(.hidden)
 
-                Section("Altitude (m)") {
-                    TextField(String(format: "%.1f", coordinator.targetAltitudeMeters), text: $altitudeText)
-                        .keyboardType(.numbersAndPunctuation)
-                        .font(.body.monospacedDigit())
+                Section {
+                    TextField(
+                        String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), coordinator.targetAltitudeMeters),
+                        text: $altitudeText
+                    )
+                    .keyboardType(.numbersAndPunctuation)
+                    .font(.body.monospacedDigit())
+                    .padding(.vertical, 4)
 
                     if hasInvalidAltitudeInput {
                         Label("Enter a numeric altitude between -500 and 10000 m", systemImage: "exclamationmark.circle")
                             .font(.footnote)
                             .foregroundStyle(.orange)
+                            .padding(.vertical, 2)
                     }
+                } header: {
+                    sectionHeader("Altitude (m)")
                 }
+                .listSectionSeparator(.hidden)
 
                 if let parsed = parsedCoordinate {
                     let previewWGS = datum == .wgs84 ? parsed : CoordinateTransform.gcj02ToWgs84(parsed, mode: .forceGCJ02)
-                    Section("WGS-84") {
+                    Section {
                         LabeledContent("Decimal", value: previewWGS.formattedDecimal)
                             .font(.footnote.monospacedDigit())
+                            .padding(.vertical, 4)
                         LabeledContent("Hemisphere", value: previewWGS.formattedHemisphere)
                             .font(.footnote.monospacedDigit())
+                            .padding(.vertical, 4)
 
                         if coordinator.bleManager.state.isReady {
                             Button {
@@ -93,15 +108,23 @@ struct CoordinateInputSheet: View {
                             }
                             .buttonStyle(.glassProminent)
                             .disabled(hasInvalidAltitudeInput || coordinator.bleManager.lockStatus.isSending)
+                            .padding(.vertical, 6)
                         }
+                    } header: {
+                        sectionHeader("WGS-84")
                     }
+                    .listSectionSeparator(.hidden)
                 } else if !coordinateText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Section {
                         Label("Unable to parse coordinate pair", systemImage: "exclamationmark.circle")
                             .foregroundStyle(.orange)
+                            .padding(.vertical, 4)
                     }
+                    .listSectionSeparator(.hidden)
                 }
             }
+            .listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Enter Coordinates")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -119,5 +142,14 @@ struct CoordinateInputSheet: View {
                 }
             }
         }
+    }
+
+    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .textCase(nil)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
     }
 }

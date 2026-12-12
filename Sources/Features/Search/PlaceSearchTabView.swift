@@ -138,6 +138,7 @@ struct PlaceSearchTabView: View {
                 }
             }
             .listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
             .searchable(
                 text: $coordinator.searchQuery,
                 prompt: "Search places or coordinates"
