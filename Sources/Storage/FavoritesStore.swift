@@ -53,7 +53,7 @@ public final class FavoritesStore {
         SavedLocation(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
             name: String(localized: "Tiananmen Square"),
-            note: String(localized: "Beijing · Hardware capture #1"),
+            note: String(localized: "Beijing, China"),
             wgs84: GeoCoordinate(latitude: 39.908722, longitude: 116.397499),
             altitudeMeters: 45.0,
             isPreset: true,
@@ -62,7 +62,7 @@ public final class FavoritesStore {
         SavedLocation(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
             name: String(localized: "Apple Park"),
-            note: String(localized: "Cupertino · Hardware capture #2"),
+            note: String(localized: "Cupertino, California"),
             wgs84: GeoCoordinate(latitude: 37.334606, longitude: -122.009102),
             altitudeMeters: 72.0,
             isPreset: true,
@@ -71,7 +71,7 @@ public final class FavoritesStore {
         SavedLocation(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
             name: String(localized: "Tokyo Tower"),
-            note: String(localized: "Minato, Tokyo"),
+            note: String(localized: "Tokyo, Japan"),
             wgs84: GeoCoordinate(latitude: 35.658581, longitude: 139.745433),
             altitudeMeters: 20.0,
             isPreset: true,
@@ -108,6 +108,20 @@ public final class FavoritesStore {
             isPreset: false
         )
         favorites.insert(spot, at: 0)
+        persist()
+    }
+
+    public func update(id: UUID, name: String, note: String, altitudeMeters: Double) {
+        let trimmedName = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNameLength))
+        guard !trimmedName.isEmpty,
+              let index = favorites.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        favorites[index].name = trimmedName
+        favorites[index].note = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNoteLength))
+        if let safeAlt = GTPlusProtocol.sanitizeAltitude(altitudeMeters) {
+            favorites[index].altitudeMeters = safeAlt
+        }
         persist()
     }
 

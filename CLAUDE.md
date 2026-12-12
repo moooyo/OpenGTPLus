@@ -64,13 +64,13 @@ OpenGTPlus/
 
 ### Liquid Glass UI & Native iOS 27 Architecture
 
-OpenGTPlus adopts Apple's official iOS 27 Liquid Glass **`TabView` + `Tab(role: .search)` + `.tabViewBottomAccessory`** architecture:
+OpenGTPlus adopts Apple's official iOS 27 Liquid Glass **`TabView` + detached `Tab(role: .search)` (`.tabViewSearchActivation(.searchTabSelection)`)** architecture with zero stacked bottom bars:
 
-- **Tab 1 — Map (`MapWorkspaceView`):** Full-bleed native SwiftUI `Map` with `.mapControls`, top `DongleStatusPill` (zoom-transitioning into `DiagnosticsView`) + Map Style/Rescan toolbar, and a minimal single-row `.tabViewBottomAccessory` (`Coordinate · ⛰ Altitude · ☆ Save · 🔒 Lock`). Tapping `⛰ Altitude` expands a floating Liquid Glass altitude slider & preset card directly above the accessory bar.
-- **Tab 2 — Favorites (`FavoritesTabView`):** Native `.reorderable()` saved spots, hardware presets, and manual coordinate entry.
-- **Tab 3 — Settings (`SettingsTabView`):** Automatic coordinate datum override (`Automatic` / `Force GCJ-02` / `Force WGS-84`), altitude-with-lock toggle, map style, and Hardware Diagnostics entry.
-- **Tab 4 — Search (`PlaceSearchTabView`, `role: .search`):** Official detached circular Liquid Glass Search tab powered by Apple Maps `MKLocalSearchCompleter` / `MKLocalSearch` + saved spots + coordinate parsing.
-- **No Fake Software Reset & Minimal Copy:** Keep UI copy concise and direct with zero redundant disclaimers; coordinate conversion is fully automatic by default using the Mainland China polygon (excluding HK/Macau/Taiwan/Korea/Japan/SE Asia) with sub-cm iterative GCJ-02 → WGS-84 inversion.
+- **Tab 1 — Map (`MapWorkspaceView`):** Full-bleed native SwiftUI `Map` with top `DongleStatusPill` (zoom-transitioning into `DiagnosticsView`) + Map Style/Rescan toolbar, a unified 4-circle right-hand Liquid Glass control column (native `MapUserLocationButton`, native `MapPitchToggle` 3D, `☆` Favorite circle, and `⛰ 45m` Altitude circle opening a compact Liquid Glass altitude sheet), a minimalist center circle reticle, and a single compact floating `🔒 Lock Location` (`.glassProminent`) capsule centered above the Tab Bar.
+- **Tab 2 — Favorites (`FavoritesTabView`):** Polished saved spots & presets list with color-coded circular badges, active-lock indicator, swipe & context-menu edit/copy/lock/delete, iOS 27 `.reorderable()` drag sorting, and manual coordinate entry.
+- **Tab 3 — Settings (`SettingsTabView`):** Automatic coordinate datum override (`Automatic` / `Force GCJ-02` / `Force WGS-84`), map style, full altitude (`0xBE`) configuration, and Hardware Diagnostics entry.
+- **Tab 4 — Detached Search Orb (`PlaceSearchTabView`, `role: .search`):** Official detached circular Liquid Glass `( 🔍 )` button powered by Apple Maps `MKLocalSearchCompleter` / `MKLocalSearch` + saved spots + coordinate parsing.
+- **No Fake Software Reset & Minimal Copy:** Concise native UI with automatic Mainland China polygon datum conversion (excluding HK/Macau/Taiwan/Korea/Japan/SE Asia) and sub-cm iterative GCJ-02 → WGS-84 inversion.
 
 ## CoreBluetooth State Machine
 

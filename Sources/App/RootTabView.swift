@@ -1,8 +1,7 @@
 import GTPlusCore
 import SwiftUI
 
-/// Official iOS 27 native Liquid Glass `TabView` root with detached Search tab
-/// and a single-row `.tabViewBottomAccessory` control bar on the Map tab.
+/// Official iOS 27 native Liquid Glass `TabView` root with detached circular Search orb.
 struct RootTabView: View {
     @Bindable var coordinator: AppCoordinator
 
@@ -14,7 +13,13 @@ struct RootTabView: View {
     var body: some View {
         TabView(selection: $coordinator.selectedTab) {
             Tab("Map", systemImage: "map", value: AppTab.map) {
-                MapWorkspaceView(coordinator: coordinator, zoomNamespace: zoomNamespace)
+                MapWorkspaceView(
+                    coordinator: coordinator,
+                    zoomNamespace: zoomNamespace
+                ) {
+                    newSpotName = coordinator.selectedPlaceLabel ?? ""
+                    coordinator.showSaveFavoriteAlert = true
+                }
             }
 
             Tab("Favorites", systemImage: "star", value: AppTab.favorites) {
@@ -25,17 +30,12 @@ struct RootTabView: View {
                 SettingsTabView(coordinator: coordinator)
             }
 
-            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
+            Tab(value: AppTab.search, role: .search) {
                 PlaceSearchTabView(coordinator: coordinator)
             }
         }
+        .tabViewSearchActivation(.searchTabSelection)
         .tabBarMinimizeBehavior(.automatic)
-        .tabViewBottomAccessory(isEnabled: coordinator.selectedTab == .map) {
-            MapBottomAccessoryBar(coordinator: coordinator) {
-                newSpotName = coordinator.selectedPlaceLabel ?? ""
-                coordinator.showSaveFavoriteAlert = true
-            }
-        }
         .sensoryFeedback(.selection, trigger: feedbackCounter)
         .sheet(item: $coordinator.activeModal) { modal in
             switch modal {
@@ -47,6 +47,11 @@ struct RootTabView: View {
             case .coordinateInput:
                 CoordinateInputSheet(coordinator: coordinator)
                     .presentationDetents([.medium, .large])
+            case .altitude:
+                AltitudePopoverSheet(coordinator: coordinator)
+                    .presentationDetents([.height(255)])
+                    .presentationDragIndicator(.visible)
+                    .presentationBackgroundInteraction(.enabled)
             }
         }
         .alert("Save Favorite Location", isPresented: $coordinator.showSaveFavoriteAlert) {
@@ -69,121 +74,65 @@ struct RootTabView: View {
     }
 }
 
-// MARK: - Native Liquid Glass Bottom Accessory Bar (Map Tab Only)
+// MARK: - Compact Liquid Glass Altitude Sheet
 
-private struct MapBottomAccessoryBar: View {
+private struct AltitudePopoverSheet: View {
     @Bindable var coordinator: AppCoordinator
-    let onTapSave: () -> Void
+    @Environment(\.dismiss) private var dismiss
 
-    @State private var copied = false
-    @State private var copyTriggerID = 0
-    @State private var feedbackCounter = 0
-
-    private var isSending: Bool {
-        coordinator.bleManager.lockStatus.isSending
-    }
-
-    private var lockButtonTint: Color {
-        switch coordinator.bleManager.lockStatus {
-        case .locked:
-            return .green
-        case .failed:
-            return .orange
-        case .idle, .sending:
-            return .accentColor
-        }
-    }
+    private let presets: [Double] = [0, 45, 72, 200, 500]
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button {
-                ClipboardHelper.copyLocal(coordinator.targetWGS84.formattedDecimal)
-                copyTriggerID += 1
-                feedbackCounter += 1
-            } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    if let place = coordinator.selectedPlaceLabel {
-                        Text(place)
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Label("Target Altitude", systemImage: "mountain.2.fill")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(String(format: "%.1f m", coordinator.targetAltitudeMeters))
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(Color.accentColor)
+                }
+
+                Slider(value: $coordinator.targetAltitudeMeters, in: -50...3000, step: 1) {
+                    Text("Altitude")
+                }
+                .accessibilityValue(String(format: "%.1f m", coordinator.targetAltitudeMeters))
+
+                HStack(spacing: 8) {
+                    ForEach(presets, id: \.self) { value in
+                        let isSelected = abs(coordinator.targetAltitudeMeters - value) < 0.5
+                        Button("\(Int(value))m") {
+                            coordinator.targetAltitudeMeters = value
+                        }
+                        .font(.caption.monospacedDigit().weight(isSelected ? .semibold : .medium))
+                        .frame(maxWidth: .infinity)
+                        .buttonStyle(.glass)
+                        .tint(isSelected ? .accentColor : nil)
+                        .controlSize(.small)
                     }
-                    Text(copied ? String(localized: "Copied") : compactCoordinateText)
-                        .font(.caption2.monospacedDigit().weight(coordinator.selectedPlaceLabel == nil ? .semibold : .regular))
-                        .foregroundStyle(copied ? .green : (coordinator.selectedPlaceLabel == nil ? .primary : .secondary))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
 
-            Button {
-                feedbackCounter += 1
-                withAnimation(.smooth(duration: 0.25)) {
-                    coordinator.isAltitudePanelExpanded.toggle()
-                }
-            } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "mountain.2.fill")
-                        .font(.caption2)
-                    Text("\(Int(coordinator.targetAltitudeMeters))m")
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                }
-                .fixedSize()
+                Toggle("Send altitude with location", isOn: $coordinator.sendAltitudeWithLocation)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
-            .buttonStyle(.glass)
-            .tint(coordinator.isAltitudePanelExpanded ? .accentColor : nil)
-            .controlSize(.small)
-            .accessibilityLabel("Altitude \(Int(coordinator.targetAltitudeMeters)) meters")
-
-            Button(action: onTapSave) {
-                Image(systemName: "star")
-                    .font(.caption.weight(.semibold))
-            }
-            .buttonStyle(.glass)
-            .controlSize(.small)
-            .accessibilityLabel("Save favorite")
-
-            Button {
-                feedbackCounter += 1
-                coordinator.lockTargetLocation()
-            } label: {
-                HStack(spacing: 4) {
-                    if isSending {
-                        ProgressView()
-                            .controlSize(.mini)
-                    } else {
-                        Image(systemName: coordinator.lockedWGS84 != nil ? "location.fill" : "lock.fill")
-                            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .navigationTitle("Altitude")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if coordinator.bleManager.state.isReady {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Send") {
+                            coordinator.sendAltitudeOnly()
+                        }
                     }
-                    Text("Lock")
-                        .font(.caption.weight(.semibold))
                 }
-                .fixedSize()
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
             }
-            .buttonStyle(.glassProminent)
-            .tint(lockButtonTint)
-            .controlSize(.small)
-            .disabled(!coordinator.bleManager.state.isReady || isSending)
         }
-        .padding(.horizontal, 12)
-        .sensoryFeedback(.selection, trigger: feedbackCounter)
-        .task(id: copyTriggerID) {
-            guard copyTriggerID > 0 else { return }
-            copied = true
-            try? await Task.sleep(for: .seconds(1.5))
-            guard !Task.isCancelled else { return }
-            copied = false
-        }
-    }
-
-    private var compactCoordinateText: String {
-        let coord = coordinator.targetWGS84
-        let latStr = String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), abs(coord.latitude))
-        let lonStr = String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), abs(coord.longitude))
-        let ns = coord.latitude >= 0 ? "N" : "S"
-        let ew = coord.longitude >= 0 ? "E" : "W"
-        return "\(latStr)°\(ns), \(lonStr)°\(ew)"
     }
 }

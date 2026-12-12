@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsTabView: View {
     @Bindable var coordinator: AppCoordinator
 
+    private let altitudePresets: [Double] = [0, 45, 72, 200, 500]
+
     var body: some View {
         NavigationStack {
             Form {
@@ -14,11 +16,49 @@ struct SettingsTabView: View {
                         Text("Force WGS-84").tag(CoordinateDatumMode.forceWGS84)
                     }
 
-                    Toggle("Send altitude with location", isOn: $coordinator.sendAltitudeWithLocation)
-
                     Picker("Map Style", selection: $coordinator.mapStyleChoice) {
                         ForEach(MapStyleChoice.allCases) { choice in
                             Text(choice.localizedTitle).tag(choice)
+                        }
+                    }
+                }
+
+                Section("Altitude (0xBE)") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Target Altitude")
+                            Spacer()
+                            Text(String(format: "%.1f m", coordinator.targetAltitudeMeters))
+                                .font(.subheadline.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Slider(value: $coordinator.targetAltitudeMeters, in: -50...3000, step: 1) {
+                            Text("Altitude")
+                        }
+                        .accessibilityValue(String(format: "%.1f m", coordinator.targetAltitudeMeters))
+
+                        HStack(spacing: 6) {
+                            ForEach(altitudePresets, id: \.self) { value in
+                                let isSelected = abs(coordinator.targetAltitudeMeters - value) < 0.5
+                                Button("\(Int(value))m") {
+                                    coordinator.targetAltitudeMeters = value
+                                }
+                                .font(.caption.monospacedDigit().weight(isSelected ? .semibold : .medium))
+                                .frame(maxWidth: .infinity)
+                                .buttonStyle(.glass)
+                                .tint(isSelected ? .accentColor : nil)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+
+                    Toggle("Send altitude with location", isOn: $coordinator.sendAltitudeWithLocation)
+
+                    if coordinator.bleManager.state.isReady {
+                        Button("Send Altitude Now") {
+                            coordinator.sendAltitudeOnly()
                         }
                     }
                 }

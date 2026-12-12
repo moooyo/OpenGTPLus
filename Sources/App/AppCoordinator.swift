@@ -63,6 +63,7 @@ public enum MapStyleChoice: String, CaseIterable, Identifiable, Sendable {
 public enum ActiveModal: String, Identifiable, Sendable {
     case diagnostics
     case coordinateInput
+    case altitude
 
     public var id: String { rawValue }
 }

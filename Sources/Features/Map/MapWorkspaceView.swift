@@ -6,8 +6,9 @@ import SwiftUI
 struct MapWorkspaceView: View {
     @Bindable var coordinator: AppCoordinator
     let zoomNamespace: Namespace.ID
+    let onTapSaveFavorite: () -> Void
 
-    private let altitudePresets: [Double] = [0, 45, 72, 200, 500]
+    @State private var lockFeedbackTrigger = 0
 
     private var isBluetoothUnavailable: Bool {
         if case .bluetoothUnavailable = coordinator.bleManager.state { return true }
@@ -62,15 +63,36 @@ struct MapWorkspaceView: View {
             .overlay {
                 ReticleStatusOverlay(coordinator: coordinator)
             }
-            .safeAreaInset(edge: .bottom) {
-                if coordinator.isAltitudePanelExpanded {
-                    floatingAltitudeCard
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 8)
-                        .transition(.scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
+            .overlay(alignment: .topTrailing) {
+                // Aligned cleanly in the right-hand map control column directly below Location + 3D.
+                GlassEffectContainer(spacing: 10) {
+                    VStack(spacing: 10) {
+                        MapFavoriteCircleButton(
+                            coordinator: coordinator,
+                            action: onTapSaveFavorite
+                        )
+
+                        MapAltitudeCircleButton(
+                            altitudeMeters: coordinator.targetAltitudeMeters
+                        ) {
+                            coordinator.activeModal = .altitude
+                        }
+                    }
                 }
+                .padding(.top, 112)
+                .padding(.trailing, 8)
             }
-            .animation(.smooth(duration: 0.25), value: coordinator.isAltitudePanelExpanded)
+            .overlay(alignment: .bottom) {
+                CompactLockCapsule(
+                    coordinator: coordinator,
+                    onLock: {
+                        lockFeedbackTrigger += 1
+                        coordinator.lockTargetLocation()
+                    }
+                )
+                .padding(.bottom, 16)
+            }
+            .sensoryFeedback(.impact(flexibility: .soft), trigger: lockFeedbackTrigger)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     DongleStatusPill(
@@ -111,64 +133,9 @@ struct MapWorkspaceView: View {
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         }
     }
-
-    private var floatingAltitudeCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Label("Altitude", systemImage: "mountain.2.fill")
-                    .font(.subheadline.weight(.semibold))
-
-                Spacer(minLength: 4)
-
-                Text(String(format: "%.1f m", coordinator.targetAltitudeMeters))
-                    .font(.subheadline.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.secondary)
-
-                Button("Send") {
-                    coordinator.sendAltitudeOnly()
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.glass)
-                .controlSize(.small)
-                .disabled(!coordinator.bleManager.state.isReady)
-
-                Button {
-                    withAnimation(.smooth(duration: 0.25)) {
-                        coordinator.isAltitudePanelExpanded = false
-                    }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                }
-                .buttonStyle(.glass)
-                .controlSize(.small)
-                .accessibilityLabel("Close altitude controls")
-            }
-
-            Slider(value: $coordinator.targetAltitudeMeters, in: -50...3000, step: 1) {
-                Text("Altitude")
-            }
-            .accessibilityValue(String(format: "%.1f m", coordinator.targetAltitudeMeters))
-
-            HStack(spacing: 6) {
-                ForEach(altitudePresets, id: \.self) { value in
-                    let isSelected = abs(coordinator.targetAltitudeMeters - value) < 0.5
-                    Button("\(Int(value))m") {
-                        coordinator.targetAltitudeMeters = value
-                    }
-                    .font(.caption.monospacedDigit().weight(isSelected ? .semibold : .medium))
-                    .frame(maxWidth: .infinity)
-                    .buttonStyle(.glass)
-                    .tint(isSelected ? .accentColor : nil)
-                    .controlSize(.small)
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-    }
 }
+
+// MARK: - Isolated High-Frequency Subviews
 
 private struct ReticleStatusOverlay: View {
     let coordinator: AppCoordinator
@@ -180,5 +147,108 @@ private struct ReticleStatusOverlay: View {
 
     var body: some View {
         CenterReticleView(isLockedHere: isTargetAtLockedSpot)
+    }
+}
+
+private struct MapFavoriteCircleButton: View {
+    let coordinator: AppCoordinator
+    let action: () -> Void
+
+    private var isAlreadySavedNearCenter: Bool {
+        let target = coordinator.targetWGS84
+        return coordinator.favoritesStore.favorites.contains { spot in
+            CoordinateTransform.distanceMeters(from: spot.wgs84, to: target) < 25.0
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: isAlreadySavedNearCenter ? "star.fill" : "star")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(isAlreadySavedNearCenter ? .orange : .primary)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("Save favorite")
+    }
+}
+
+private struct MapAltitudeCircleButton: View {
+    let altitudeMeters: Double
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 1) {
+                Image(systemName: "mountain.2.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("\(Int(altitudeMeters))m")
+                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.primary)
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("Altitude \(Int(altitudeMeters)) meters")
+    }
+}
+
+/// Single compact floating Lock capsule centered directly above the Tab Bar.
+/// Leaves the map completely open on both left and right sides.
+private struct CompactLockCapsule: View {
+    let coordinator: AppCoordinator
+    let onLock: () -> Void
+
+    private var isSending: Bool {
+        coordinator.bleManager.lockStatus.isSending
+    }
+
+    private var isLockedHere: Bool {
+        guard let locked = coordinator.lockedWGS84 else { return false }
+        return CoordinateTransform.distanceMeters(from: locked, to: coordinator.targetWGS84) < 5.0
+    }
+
+    private var title: String {
+        if isSending {
+            return String(localized: "Locking…")
+        }
+        if isLockedHere {
+            return String(localized: "Locked")
+        }
+        return String(localized: "Lock Location")
+    }
+
+    private var tintColor: Color {
+        if isLockedHere { return .green }
+        if case .failed = coordinator.bleManager.lockStatus { return .orange }
+        return .accentColor
+    }
+
+    var body: some View {
+        Button(action: onLock) {
+            HStack(spacing: 6) {
+                if isSending {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: isLockedHere ? "checkmark.circle.fill" : "lock.fill")
+                        .font(.subheadline.weight(.semibold))
+                }
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(tintColor)
+        .disabled(!coordinator.bleManager.state.isReady || isSending)
+        .animation(.smooth(duration: 0.25), value: isLockedHere)
+        .animation(.smooth(duration: 0.25), value: isSending)
     }
 }
