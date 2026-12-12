@@ -88,7 +88,8 @@ public final class AppCoordinator {
     /// Optional name for a searched or tapped spot (cleared when panning away).
     public var selectedPlaceLabel: String?
 
-    public var targetAltitudeMeters: Double = 45.0
+    public var targetAltitudeMeters: Double = 0.0
+    public var hasUserCustomizedAltitude = false
     public var sendAltitudeWithLocation = true
     public var isAltitudePanelExpanded = false
     public var searchQuery = ""
@@ -111,11 +112,37 @@ public final class AppCoordinator {
         self.mapCenterDisplayCoordinate = initialDisplay
         self.currentMapRegion = region
         self.mapCameraPosition = .region(region)
+
+        self.locationMonitor.onAltitudeUpdate = { [weak self] measuredMeters in
+            self?.syncInitialAltitudeFromSensor(measuredMeters)
+        }
     }
 
     public func startServices() {
         bleManager.start()
         locationMonitor.start()
+    }
+
+    /// Automatically adopts the iPhone's live CoreLocation altitude until the user manually edits it.
+    public func syncInitialAltitudeFromSensor(_ measuredMeters: Double) {
+        guard !hasUserCustomizedAltitude,
+              let safe = GTPlusProtocol.sanitizeAltitude(measuredMeters) else {
+            return
+        }
+        targetAltitudeMeters = (safe * 10.0).rounded() / 10.0
+    }
+
+    public func setUserAltitude(_ meters: Double) {
+        guard let safe = GTPlusProtocol.sanitizeAltitude(meters) else { return }
+        hasUserCustomizedAltitude = true
+        targetAltitudeMeters = (safe * 10.0).rounded() / 10.0
+    }
+
+    public func resetAltitudeToCurrentSensor() {
+        hasUserCustomizedAltitude = false
+        if let live = locationMonitor.altitudeMeters {
+            syncInitialAltitudeFromSensor(live)
+        }
     }
 
     public var isChinaDatumConversionActive: Bool {
@@ -169,7 +196,8 @@ public final class AppCoordinator {
     ) {
         guard display.isValid else { return }
         if let altitudeMeters, let safeAlt = GTPlusProtocol.sanitizeAltitude(altitudeMeters) {
-            targetAltitudeMeters = max(-50.0, min(3000.0, safeAlt))
+            hasUserCustomizedAltitude = true
+            targetAltitudeMeters = (safeAlt * 10.0).rounded() / 10.0
         }
         mapCenterDisplayCoordinate = display
         selectedPlaceLabel = label

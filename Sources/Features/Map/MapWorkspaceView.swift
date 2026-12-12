@@ -204,6 +204,8 @@ private struct CompactLockCapsule: View {
     let coordinator: AppCoordinator
     let onLock: () -> Void
 
+    @State private var showUnlockInfoAlert = false
+
     private var isSending: Bool {
         coordinator.bleManager.lockStatus.isSending
     }
@@ -230,7 +232,13 @@ private struct CompactLockCapsule: View {
     }
 
     var body: some View {
-        Button(action: onLock) {
+        Button {
+            if isLockedHere {
+                showUnlockInfoAlert = true
+            } else {
+                onLock()
+            }
+        } label: {
             HStack(spacing: 6) {
                 if isSending {
                     ProgressView()
@@ -250,5 +258,13 @@ private struct CompactLockCapsule: View {
         .disabled(!coordinator.bleManager.state.isReady || isSending)
         .animation(.smooth(duration: 0.25), value: isLockedHere)
         .animation(.smooth(duration: 0.25), value: isSending)
+        .alert("Location Locked", isPresented: $showUnlockInfoAlert) {
+            Button("Re-send Lock") {
+                onLock()
+            }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The hardware does not support software unlock. Unplug the USB-C dongle to restore real GPS, or pan the map to lock a new location.")
+        }
     }
 }

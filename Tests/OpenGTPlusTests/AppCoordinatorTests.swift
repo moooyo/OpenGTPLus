@@ -60,4 +60,20 @@ struct AppCoordinatorTests {
         #expect(!coordinator.isChinaDatumConversionActive)
         #expect(coordinator.targetWGS84 == beijing)
     }
+
+    @Test("Adopts initial CoreLocation sensor altitude until user manually customizes it")
+    func sensorAltitudeSyncAndUserOverride() {
+        let coordinator = AppCoordinator()
+        coordinator.syncInitialAltitudeFromSensor(18.44)
+        #expect(coordinator.targetAltitudeMeters == 18.4)
+        #expect(!coordinator.hasUserCustomizedAltitude)
+
+        coordinator.setUserAltitude(128.56)
+        #expect(coordinator.targetAltitudeMeters == 128.6)
+        #expect(coordinator.hasUserCustomizedAltitude)
+
+        // Subsequent sensor updates must not overwrite user's chosen altitude
+        coordinator.syncInitialAltitudeFromSensor(20.0)
+        #expect(coordinator.targetAltitudeMeters == 128.6)
+    }
 }

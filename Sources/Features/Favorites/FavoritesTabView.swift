@@ -13,6 +13,7 @@ struct FavoritesTabView: View {
                 coordinator.selectedTab = .map
             }
             .navigationTitle("Favorites")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

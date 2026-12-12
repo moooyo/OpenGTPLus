@@ -951,6 +951,66 @@
         }
       }
     },
+    "Current Altitude: %@ m" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前实测海拔：%@ 米"
+          }
+        }
+      }
+    },
+    "Location Locked" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前位置已锁定"
+          }
+        }
+      }
+    },
+    "OK" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好"
+          }
+        }
+      }
+    },
+    "Re-send Lock" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新发送锁定"
+          }
+        }
+      }
+    },
+    "The hardware does not support software unlock. Unplug the USB-C dongle to restore real GPS, or pan the map to lock a new location." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "硬件不支持软件解除锁定。拔出 USB-C 配件即可恢复真实 GPS，或拖动地图重新锁定新位置。"
+          }
+        }
+      }
+    },
+    "Use Current" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用实测值"
+          }
+        }
+      }
+    },
     "Current: %@ m" : {
       "localizations" : {
         "zh-Hans" : {

@@ -15,6 +15,9 @@ public final class LiveLocationMonitor {
     public private(set) var lastUpdated: Date?
     public private(set) var lastError: String?
 
+    /// Invoked on `@MainActor` whenever a valid altitude measurement arrives.
+    public var onAltitudeUpdate: ((Double) -> Void)?
+
     private var manager: CLLocationManager?
     private var delegateProxy: LocationDelegateProxy?
 
@@ -75,12 +78,17 @@ public final class LiveLocationMonitor {
         guard coord.isValid else { return }
 
         currentCoordinate = coord
-        altitudeMeters = latest.verticalAccuracy >= 0 && latest.altitude.isFinite ? latest.altitude : nil
+        let validAltitude = latest.verticalAccuracy >= 0 && latest.altitude.isFinite ? latest.altitude : nil
+        altitudeMeters = validAltitude
         horizontalAccuracy = latest.horizontalAccuracy.isFinite ? latest.horizontalAccuracy : nil
         isProducedByAccessory = latest.sourceInformation?.isProducedByAccessory ?? false
         isSimulatedBySoftware = latest.sourceInformation?.isSimulatedBySoftware ?? false
         lastUpdated = latest.timestamp
         lastError = nil
+
+        if let validAltitude {
+            onAltitudeUpdate?(validAltitude)
+        }
     }
 
     fileprivate func handleError(_ error: Error) {

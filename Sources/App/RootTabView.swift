@@ -49,7 +49,7 @@ struct RootTabView: View {
                     .presentationDetents([.medium, .large])
             case .altitude:
                 AltitudePopoverSheet(coordinator: coordinator)
-                    .presentationDetents([.height(255)])
+                    .presentationDetents([.height(310)])
                     .presentationDragIndicator(.visible)
                     .presentationBackgroundInteraction(.enabled)
             }
@@ -74,27 +74,73 @@ struct RootTabView: View {
     }
 }
 
-// MARK: - Compact Liquid Glass Altitude Sheet
+// MARK: - Compact Liquid Glass Altitude Sheet (Supports Numeric Input + Live Sensor Sync)
 
 private struct AltitudePopoverSheet: View {
     @Bindable var coordinator: AppCoordinator
     @Environment(\.dismiss) private var dismiss
 
+    @State private var altitudeInput = ""
+    @FocusState private var isInputFocused: Bool
+
     private let presets: [Double] = [0, 45, 72, 200, 500]
+
+    private var sliderBinding: Binding<Double> {
+        Binding(
+            get: { max(-50.0, min(3000.0, coordinator.targetAltitudeMeters)) },
+            set: { newValue in
+                coordinator.setUserAltitude(newValue)
+                altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
+            }
+        )
+    }
+
+    private var hasInvalidInput: Bool {
+        let trimmed = altitudeInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        guard let val = Double(trimmed) else { return true }
+        return GTPlusProtocol.sanitizeAltitude(val) == nil
+    }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
+                HStack(spacing: 10) {
                     Label("Target Altitude", systemImage: "mountain.2.fill")
                         .font(.subheadline.weight(.semibold))
+
                     Spacer()
-                    Text(String(format: "%.1f m", coordinator.targetAltitudeMeters))
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(Color.accentColor)
+
+                    HStack(spacing: 4) {
+                        TextField("0.0", text: $altitudeInput)
+                            .keyboardType(.numbersAndPunctuation)
+                            .multilineTextAlignment(.trailing)
+                            .font(.body.monospacedDigit().weight(.semibold))
+                            .frame(width: 82)
+                            .focused($isInputFocused)
+                            .onSubmit { applyTextInput() }
+                            .onChange(of: altitudeInput) { _, newValue in
+                                let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if let val = Double(trimmed), let safe = GTPlusProtocol.sanitizeAltitude(val) {
+                                    coordinator.setUserAltitude(safe)
+                                }
+                            }
+                        Text("m")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.08), in: .capsule)
                 }
 
-                Slider(value: $coordinator.targetAltitudeMeters, in: -50...3000, step: 1) {
+                if hasInvalidInput {
+                    Label("Enter a numeric altitude between -500 and 10000 m", systemImage: "exclamationmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+
+                Slider(value: sliderBinding, in: -50...3000, step: 1) {
                     Text("Altitude")
                 }
                 .accessibilityValue(String(format: "%.1f m", coordinator.targetAltitudeMeters))
@@ -103,12 +149,31 @@ private struct AltitudePopoverSheet: View {
                     ForEach(presets, id: \.self) { value in
                         let isSelected = abs(coordinator.targetAltitudeMeters - value) < 0.5
                         Button("\(Int(value))m") {
-                            coordinator.targetAltitudeMeters = value
+                            isInputFocused = false
+                            coordinator.setUserAltitude(value)
+                            altitudeInput = formattedAltitude(value)
                         }
                         .font(.caption.monospacedDigit().weight(isSelected ? .semibold : .medium))
                         .frame(maxWidth: .infinity)
                         .buttonStyle(.glass)
                         .tint(isSelected ? .accentColor : nil)
+                        .controlSize(.small)
+                    }
+                }
+
+                if let liveAlt = coordinator.locationMonitor.altitudeMeters {
+                    HStack {
+                        Text("Current Altitude: \(formattedAltitude(liveAlt)) m")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Use Current") {
+                            isInputFocused = false
+                            coordinator.resetAltitudeToCurrentSensor()
+                            altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.glass)
                         .controlSize(.small)
                     }
                 }
@@ -119,20 +184,42 @@ private struct AltitudePopoverSheet: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
+            .onAppear {
+                altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
+            }
             .navigationTitle("Altitude")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if coordinator.bleManager.state.isReady {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Send") {
+                            applyTextInput()
                             coordinator.sendAltitudeOnly()
                         }
+                        .disabled(hasInvalidInput)
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Done") {
+                        applyTextInput()
+                        dismiss()
+                    }
                 }
             }
         }
+    }
+
+    private func applyTextInput() {
+        let trimmed = altitudeInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let val = Double(trimmed), let safe = GTPlusProtocol.sanitizeAltitude(val) {
+            coordinator.setUserAltitude(safe)
+            altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
+        } else {
+            altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
+        }
+    }
+
+    private func formattedAltitude(_ value: Double) -> String {
+        String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), value)
     }
 }
