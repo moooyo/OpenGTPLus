@@ -10,6 +10,7 @@ An open, offline iOS companion app project for controlling GTPlus / MapMX USB-C 
 
 ## Planned Next Steps
 
-1. Create an iOS 16+ SwiftUI app target (via XcodeGen or Xcode project) with `NSBluetoothAlwaysUsageDescription` and `NSLocationWhenInUseUsageDescription`.
-2. Build a `CoreBluetooth` manager wrapping `GTPlusProtocol` (`FFF0` / `FFF1` / `FFF2`, auto-handshake, 10s auth timeout, reconnect).
-3. Add a MapKit picker with automatic China GCJ-02 → WGS-84 conversion, altitude input, favorites list, and live `CoreLocation` verification (`CLLocationSourceInformation.isProducedByAccessory`).
+1. Scaffold `Packages/GTPlusCore` (`Sendable` wire codec, GCJ-02 ↔ WGS-84 converter, and offline coordinate parser) with `swift test` byte-vector coverage anchored to `Accessory-EE0B`.
+2. Create an **iOS 27.0+** (Swift 6) SwiftUI app target via XcodeGen with `NSBluetoothAlwaysUsageDescription` and `NSLocationWhenInUseUsageDescription`.
+3. Build `@Observable` `CoreBluetooth` and `CoreLocation` managers (`FFF0`/`FFF1`/`FFF2`, out-of-order `0xD5`/`0xA1` handshake resilience, 10s auth timeout, reconnect, `isProducedByAccessory` verification).
+4. Implement the native **Liquid Glass** SwiftUI interface: full-bleed `Map` with `.mapControls`, top `GlassEffectContainer` morphing status pill, persistent 3-detent bottom control sheet, offline `.searchable` + `.reorderable()` favorites, and zoom-transitioned diagnostics.
