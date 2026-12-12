@@ -145,6 +145,7 @@ struct SettingsTabView: View {
                 }
             }
             .navigationTitle("Settings")
+            .toolbarTitleDisplayMode(.inlineLarge)
         }
     }
 

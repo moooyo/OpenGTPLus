@@ -149,7 +149,7 @@ struct PlaceSearchTabView: View {
                 coordinator.placeSearchService.updateQuery(newValue, biasRegion: coordinator.currentMapRegion)
             }
             .navigationTitle("Search")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

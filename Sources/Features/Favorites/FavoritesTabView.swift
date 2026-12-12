@@ -13,12 +13,13 @@ struct FavoritesTabView: View {
                 coordinator.selectedTab = .map
             }
             .navigationTitle("Favorites")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 if !coordinator.favoritesStore.favorites.isEmpty {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: .topBarTrailing) {
                         EditButton()
                     }
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
