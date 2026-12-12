@@ -44,6 +44,7 @@ public struct DongleHandshakeEngine: Equatable, Sendable {
         public var startAuthTimeout = false
         public var cancelAuthTimeout = false
         public var becameReady = false
+        public var handshakeFailed = false
         public var locationOutcome: LocationOutcome?
         public var dongleError: (code: GTPlusProtocol.DongleErrorCode, rawCode: UInt8)?
 
@@ -54,6 +55,7 @@ public struct DongleHandshakeEngine: Equatable, Sendable {
                 && lhs.startAuthTimeout == rhs.startAuthTimeout
                 && lhs.cancelAuthTimeout == rhs.cancelAuthTimeout
                 && lhs.becameReady == rhs.becameReady
+                && lhs.handshakeFailed == rhs.handshakeFailed
                 && lhs.locationOutcome == rhs.locationOutcome
                 && lhs.dongleError?.code == rhs.dongleError?.code
                 && lhs.dongleError?.rawCode == rhs.dongleError?.rawCode
@@ -74,10 +76,12 @@ public struct DongleHandshakeEngine: Equatable, Sendable {
         progress.subscribedNotify = true
     }
 
-    /// Starts the handshake once `FFF1` & `FFF2` are discovered: arm 10s auth timeout and emit `0xA0`.
+    /// Starts the handshake once `FFF1` notifications are active: arm 10s auth timeout (if not already ready)
+    /// and emit `0xA0` idempotently.
     public mutating func beginHandshake(date: Date = Date()) -> TransitionOutput {
         var output = TransitionOutput()
-        output.startAuthTimeout = true
+        guard !progress.utcAuthSent else { return output }
+        output.startAuthTimeout = !progress.isReadyForLocation
         progress.utcAuthSent = true
         let frame = GTPlusProtocol.buildUTCAuthFrame(date: date)
         output.framesToWrite.append(OutgoingFrame(
@@ -88,7 +92,7 @@ public struct DongleHandshakeEngine: Equatable, Sendable {
         return output
     }
 
-    /// Processes a parsed downlink event from `FFF1`.
+    /// Processes a validated downlink event from `FFF1`.
     public mutating func handleDownlink(
         _ event: GTPlusProtocol.DownlinkEvent,
         randomBytes: [UInt8]? = nil
@@ -97,7 +101,8 @@ public struct DongleHandshakeEngine: Equatable, Sendable {
 
         switch event {
         case .authChallenge:
-            output.cancelAuthTimeout = true
+            // Respond to at most one challenge per session to prevent TX flooding.
+            guard !progress.challengeHandled else { return output }
             progress.challengeHandled = true
             let response = GTPlusProtocol.buildAuthResponseFrame(randomBytes: randomBytes)
             output.framesToWrite.append(OutgoingFrame(
@@ -120,16 +125,19 @@ public struct DongleHandshakeEngine: Equatable, Sendable {
             output.becameReady = true
 
         case .memoryAck:
+            // Require prior 0xE1 / 0xD5 so an unsolicited 0xE2 cannot bypass handshake.
+            guard progress.openMemorySent || progress.readyReceived else { return output }
             output.cancelAuthTimeout = true
             progress.memoryAckReceived = true
             output.becameReady = true
 
         case .locationAck(let success, let status):
-            let pending = pendingTargetCoordinate
+            // Ignore unsolicited 0xBD frames when no lock request is in flight.
+            guard let pending = pendingTargetCoordinate else { return output }
             pendingTargetCoordinate = nil
-            if success, let coord = pending {
-                output.locationOutcome = .locked(coord)
-            } else if !success {
+            if success {
+                output.locationOutcome = .locked(pending)
+            } else {
                 output.locationOutcome = .rejected(statusByte: status)
             }
 
@@ -138,6 +146,10 @@ public struct DongleHandshakeEngine: Equatable, Sendable {
 
         case .error(let code, let raw):
             output.dongleError = (code, raw)
+            if !progress.isReadyForLocation {
+                output.cancelAuthTimeout = true
+                output.handshakeFailed = true
+            }
             if pendingTargetCoordinate != nil {
                 pendingTargetCoordinate = nil
                 output.locationOutcome = .error(code, rawCode: raw)
@@ -150,12 +162,25 @@ public struct DongleHandshakeEngine: Equatable, Sendable {
         return output
     }
 
-    /// Builds `0xBC` (and optional `0xBE`) frames if the dongle has completed handshake.
+    /// Builds `0xBC` (and optional `0xBE`) frames if the dongle is ready and inputs are valid.
     public mutating func prepareLocationFrames(
         wgs84: GeoCoordinate,
         altitudeMeters: Double?
     ) -> [OutgoingFrame]? {
-        guard progress.isReadyForLocation else { return nil }
+        guard progress.isReadyForLocation, wgs84.isValid, pendingTargetCoordinate == nil else {
+            return nil
+        }
+
+        let safeAltitude: Double?
+        if let altitudeMeters {
+            guard let sanitized = GTPlusProtocol.sanitizeAltitude(altitudeMeters) else {
+                return nil
+            }
+            safeAltitude = sanitized
+        } else {
+            safeAltitude = nil
+        }
+
         pendingTargetCoordinate = wgs84
 
         var frames: [OutgoingFrame] = [
@@ -169,18 +194,26 @@ public struct DongleHandshakeEngine: Equatable, Sendable {
             )
         ]
 
-        if let altitudeMeters {
+        if let safeAltitude {
             frames.append(OutgoingFrame(
                 command: .setAltitude,
-                label: String(format: "0xBE Altitude (%.1f m)", locale: Locale(identifier: "en_US_POSIX"), altitudeMeters),
-                data: GTPlusProtocol.buildAltitudeFrame(meters: altitudeMeters)
+                label: String(format: "0xBE Altitude (%.1f m)", locale: Locale(identifier: "en_US_POSIX"), safeAltitude),
+                data: GTPlusProtocol.buildAltitudeFrame(meters: safeAltitude)
             ))
         }
         return frames
     }
 
+    /// Clears pending lock state if `0xBD` ACK does not arrive within the timeout window.
+    public mutating func failPendingLocationOnTimeout() -> Bool {
+        guard pendingTargetCoordinate != nil else { return false }
+        pendingTargetCoordinate = nil
+        return true
+    }
+
     /// Evaluates whether the 10-second auth timeout should fail the handshake.
+    /// Remains armed until the dongle actually reaches a ready state (`0xD5` / `0xE2`).
     public func shouldFailOnAuthTimeout() -> Bool {
-        !progress.isReadyForLocation && !progress.challengeHandled
+        !progress.isReadyForLocation
     }
 }

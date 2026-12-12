@@ -27,7 +27,10 @@ struct AltitudeControlView: View {
                 .disabled(!coordinator.bleManager.state.isReady)
             }
 
-            Slider(value: $coordinator.targetAltitudeMeters, in: -50...3000, step: 1)
+            Slider(value: $coordinator.targetAltitudeMeters, in: -50...3000, step: 1) {
+                Text("Altitude (0xBE)")
+            }
+            .accessibilityValue(String(format: "%.1f m", coordinator.targetAltitudeMeters))
 
             HStack(spacing: 8) {
                 ForEach(presets, id: \.self) { value in

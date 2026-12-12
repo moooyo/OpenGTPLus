@@ -44,6 +44,11 @@ public final class DongleBLEManager {
         case sending
         case locked(GeoCoordinate, Date)
         case failed(String)
+
+        public var isSending: Bool {
+            if case .sending = self { return true }
+            return false
+        }
     }
 
     public private(set) var state: ConnectionState = .idle
@@ -52,8 +57,12 @@ public final class DongleBLEManager {
     public private(set) var lastDongleError: String?
     public private(set) var packetLog: [BLEPacketLogEntry] = []
     public private(set) var lastRSSI: Int?
+    public private(set) var discoveredDongles: [DiscoveredDongle] = []
+    public private(set) var trustedPeripheralID: UUID?
 
     private let maxLogEntries = 200
+    private let autoConnectMinRSSI = -65
+    private let trustedIDDefaultsKey = "com.opengtplus.trustedPeripheralID"
     private let serviceUUID = CBUUID(string: GTPlusProtocol.serviceUUID)
     private let notifyUUID = CBUUID(string: GTPlusProtocol.notifyCharacteristicUUID)
     private let writeUUID = CBUUID(string: GTPlusProtocol.writeCharacteristicUUID)
@@ -61,14 +70,22 @@ public final class DongleBLEManager {
     private var centralManager: CBCentralManager?
     private var delegateProxy: BLEDelegateProxy?
     private var activePeripheral: CBPeripheral?
+    private var discoveredPeripheralRefs: [UUID: CBPeripheral] = [:]
     private var notifyCharacteristic: CBCharacteristic?
     private var writeCharacteristic: CBCharacteristic?
 
+    private var activeSessionID: UInt64 = 0
     private var authTimeoutTask: Task<Void, Never>?
+    private var locationTimeoutTask: Task<Void, Never>?
     private var handshakeEngine = DongleHandshakeEngine()
     private var shouldAutoReconnect = true
 
-    public init() {}
+    public init() {
+        if let raw = UserDefaults.standard.string(forKey: trustedIDDefaultsKey),
+           let uuid = UUID(uuidString: raw) {
+            self.trustedPeripheralID = uuid
+        }
+    }
 
     public func start() {
         guard centralManager == nil else {
@@ -79,7 +96,7 @@ public final class DongleBLEManager {
         }
         let proxy = BLEDelegateProxy(owner: self)
         self.delegateProxy = proxy
-        self.centralManager = CBCentralManager(delegate: proxy, queue: nil)
+        self.centralManager = CBCentralManager(delegate: proxy, queue: .main)
         appendSystemLog("Initialized CoreBluetooth central manager")
     }
 
@@ -94,9 +111,15 @@ public final class DongleBLEManager {
         }
         shouldAutoReconnect = true
         lastDongleError = nil
+        discoveredDongles.removeAll()
+        discoveredPeripheralRefs.removeAll()
 
-        if let peripheral = activePeripheral, peripheral.state == .connected || peripheral.state == .connecting {
-            central.cancelPeripheralConnection(peripheral)
+        if let peripheral = activePeripheral {
+            activePeripheral = nil
+            peripheral.delegate = nil
+            if peripheral.state == .connected || peripheral.state == .connecting {
+                central.cancelPeripheralConnection(peripheral)
+            }
         }
         resetPeripheralSession()
 
@@ -108,19 +131,40 @@ public final class DongleBLEManager {
         )
     }
 
+    public func connect(toDiscovered id: UUID) {
+        guard let central = centralManager, central.state == .poweredOn else { return }
+        guard let peripheral = discoveredPeripheralRefs[id] else { return }
+        let displayName = discoveredDongles.first(where: { $0.id == id })?.name
+            ?? GTPlusProtocol.sanitizePeripheralName(peripheral.name)
+            ?? String(localized: "GTPlus Dongle")
+        let rssi = discoveredDongles.first(where: { $0.id == id })?.rssi
+
+        pinTrustedPeripheral(id)
+        shouldAutoReconnect = true
+        beginConnecting(to: peripheral, displayName: displayName, rssi: rssi)
+    }
+
+    public func forgetTrustedDongle() {
+        trustedPeripheralID = nil
+        UserDefaults.standard.removeObject(forKey: trustedIDDefaultsKey)
+        appendSystemLog("Cleared pinned trusted dongle ID")
+    }
+
     public func disconnect() {
         shouldAutoReconnect = false
         centralManager?.stopScan()
         if let peripheral = activePeripheral {
+            activePeripheral = nil
+            peripheral.delegate = nil
             centralManager?.cancelPeripheralConnection(peripheral)
         }
         resetPeripheralSession()
         state = .idle
-        lockStatus = .idle
         appendSystemLog("Disconnected by user")
     }
 
     public func applyLocation(wgs84: GeoCoordinate, altitudeMeters: Double?) {
+        guard !lockStatus.isSending else { return }
         guard let peripheral = activePeripheral,
               let writeChar = writeCharacteristic,
               let frames = handshakeEngine.prepareLocationFrames(wgs84: wgs84, altitudeMeters: altitudeMeters) else {
@@ -130,6 +174,7 @@ public final class DongleBLEManager {
 
         lastDongleError = nil
         lockStatus = .sending
+        startLocationAckTimeout(sessionID: activeSessionID)
 
         // Do not block UI on 0xBF, as Accessory-EE0B may not emit 0xBF.
         for frame in frames {
@@ -138,13 +183,15 @@ public final class DongleBLEManager {
     }
 
     public func applyAltitude(meters: Double) {
-        guard let peripheral = activePeripheral,
+        guard let safeMeters = GTPlusProtocol.sanitizeAltitude(meters),
+              let peripheral = activePeripheral,
               let writeChar = writeCharacteristic,
               handshake.isReadyForLocation else {
             return
         }
-        let frame = GTPlusProtocol.buildAltitudeFrame(meters: meters)
-        write(frame, label: String(format: "0xBE Altitude (%.1f m)", meters), to: peripheral, characteristic: writeChar)
+        let frame = GTPlusProtocol.buildAltitudeFrame(meters: safeMeters)
+        let label = String(format: "0xBE Altitude (%.1f m)", locale: Locale(identifier: "en_US_POSIX"), safeMeters)
+        write(frame, label: label, to: peripheral, characteristic: writeChar)
     }
 
     public func clearLogs() {
@@ -164,7 +211,7 @@ public final class DongleBLEManager {
         }.joined(separator: "\n")
     }
 
-    // MARK: - Internal Delegate Handlers
+    // MARK: - Internal Delegate Handlers (Synchronous on @MainActor)
 
     fileprivate func handleCentralStateUpdate(_ cbState: CBManagerState) {
         switch cbState {
@@ -172,29 +219,57 @@ public final class DongleBLEManager {
             appendSystemLog("Bluetooth powered on")
             startScanning()
         default:
-            authTimeoutTask?.cancel()
+            if let peripheral = activePeripheral {
+                peripheral.delegate = nil
+                activePeripheral = nil
+            }
             resetPeripheralSession()
+            discoveredDongles.removeAll()
+            discoveredPeripheralRefs.removeAll()
             updateUnavailableState(for: cbState)
         }
     }
 
     fileprivate func handleDiscoveredPeripheral(_ peripheral: CBPeripheral, advertisedName: String?, rssi: Int) {
-        let name = advertisedName ?? peripheral.name
-        guard GTPlusProtocol.matchesPeripheralName(name) else { return }
-        let displayName = name ?? "GTPlus Dongle"
+        let rawName = advertisedName ?? peripheral.name
+        guard GTPlusProtocol.matchesPeripheralName(rawName),
+              let sanitizedName = GTPlusProtocol.sanitizePeripheralName(rawName) else {
+            return
+        }
+
+        // CoreBluetooth reports 127 when RSSI is unavailable.
+        let validRSSI: Int? = (rssi == 127 || rssi > 20) ? nil : rssi
+
+        discoveredPeripheralRefs[peripheral.identifier] = peripheral
+        let entry = DiscoveredDongle(id: peripheral.identifier, name: sanitizedName, rssi: validRSSI)
+        if let idx = discoveredDongles.firstIndex(where: { $0.id == peripheral.identifier }) {
+            discoveredDongles[idx] = entry
+        } else {
+            discoveredDongles.append(entry)
+        }
+        discoveredDongles.sort { ($0.rssi ?? -999) > ($1.rssi ?? -999) }
+
         guard activePeripheral == nil else { return }
 
-        lastRSSI = rssi
-        activePeripheral = peripheral
-        peripheral.delegate = delegateProxy
-        centralManager?.stopScan()
-        state = .connecting(displayName)
-        appendSystemLog("Discovered \(displayName) (RSSI \(rssi) dBm), connecting...")
-        centralManager?.connect(peripheral, options: nil)
+        if let pinnedID = trustedPeripheralID {
+            // Only auto-connect to the user's pinned dongle; others remain selectable in Diagnostics.
+            guard peripheral.identifier == pinnedID else {
+                appendSystemLog("Ignoring unpinned dongle \(sanitizedName) (tap in Diagnostics to switch)")
+                return
+            }
+            beginConnecting(to: peripheral, displayName: sanitizedName, rssi: validRSSI)
+        } else if let validRSSI, validRSSI >= autoConnectMinRSSI {
+            // First-time plug-in: auto-connect & pin only when RSSI indicates USB-C proximity.
+            pinTrustedPeripheral(peripheral.identifier)
+            beginConnecting(to: peripheral, displayName: sanitizedName, rssi: validRSSI)
+        } else {
+            appendSystemLog("Discovered distant \(sanitizedName) (RSSI \(validRSSI.map(String.init) ?? "N/A")); select manually in Diagnostics")
+        }
     }
 
     fileprivate func handleDidConnect(_ peripheral: CBPeripheral) {
-        let name = peripheral.name ?? "GTPlus Dongle"
+        guard isCurrentActivePeripheral(peripheral) else { return }
+        let name = GTPlusProtocol.sanitizePeripheralName(peripheral.name) ?? String(localized: "GTPlus Dongle")
         handshakeEngine.reset()
         handshake = handshakeEngine.progress
         state = .handshaking(name)
@@ -203,30 +278,34 @@ public final class DongleBLEManager {
     }
 
     fileprivate func handleDidFailToConnect(_ peripheral: CBPeripheral, error: Error?) {
+        guard isCurrentActivePeripheral(peripheral) else { return }
         let reason = error?.localizedDescription ?? String(localized: "Unknown connection failure")
         appendSystemLog("Failed to connect: \(reason)")
+        shouldAutoReconnect = false
         resetPeripheralSession()
         state = .error(String(localized: "Connect failed: \(reason)"))
     }
 
     fileprivate func handleDidDisconnect(_ peripheral: CBPeripheral, error: Error?) {
-        let name = peripheral.name ?? "Dongle"
+        guard isCurrentActivePeripheral(peripheral) else { return }
+        let name = GTPlusProtocol.sanitizePeripheralName(peripheral.name) ?? String(localized: "GTPlus Dongle")
         if let error {
             appendSystemLog("Disconnected from \(name): \(error.localizedDescription)")
         } else {
             appendSystemLog("Disconnected from \(name)")
         }
+        let wasErrorState: Bool = if case .error = state { true } else { false }
         resetPeripheralSession()
-        lockStatus = .idle
 
-        if shouldAutoReconnect, centralManager?.state == .poweredOn {
+        if shouldAutoReconnect, !wasErrorState, centralManager?.state == .poweredOn {
             startScanning()
-        } else if centralManager?.state == .poweredOn {
+        } else if !wasErrorState, centralManager?.state == .poweredOn {
             state = .idle
         }
     }
 
     fileprivate func handleDidDiscoverServices(_ peripheral: CBPeripheral, error: Error?) {
+        guard isCurrentActivePeripheral(peripheral) else { return }
         if let error {
             let reason = error.localizedDescription
             failHandshake(String(localized: "Service discovery failed: \(reason)"))
@@ -241,6 +320,7 @@ public final class DongleBLEManager {
     }
 
     fileprivate func handleDidDiscoverCharacteristics(_ peripheral: CBPeripheral, service: CBService, error: Error?) {
+        guard isCurrentActivePeripheral(peripheral) else { return }
         if let error {
             let reason = error.localizedDescription
             failHandshake(String(localized: "Characteristic discovery failed: \(reason)"))
@@ -257,33 +337,49 @@ public final class DongleBLEManager {
             failHandshake(String(localized: "Missing FFF1 or FFF2 characteristic"))
             return
         }
+        guard notifyChar.properties.contains(.notify),
+              writeChar.properties.contains(.writeWithoutResponse) else {
+            failHandshake(String(localized: "Incompatible FFF1/FFF2 GATT properties"))
+            return
+        }
 
-        appendSystemLog("Enabling notifications on FFF1 and starting 10s auth timer")
+        appendSystemLog("Enabling notifications on FFF1 and arming 10s auth timer")
+        startAuthTimeout(for: peripheral, sessionID: activeSessionID)
         peripheral.setNotifyValue(true, for: notifyChar)
-        let output = handshakeEngine.beginHandshake()
-        handshake = handshakeEngine.progress
-        if output.startAuthTimeout {
-            startAuthTimeout(for: peripheral)
-        }
-        for frame in output.framesToWrite {
-            write(frame.data, label: frame.label, to: peripheral, characteristic: writeChar)
-        }
     }
 
     fileprivate func handleDidUpdateNotificationState(_ peripheral: CBPeripheral, characteristic: CBCharacteristic, error: Error?) {
+        guard isCurrentActivePeripheral(peripheral) else { return }
         if let error {
             let reason = error.localizedDescription
             failHandshake(String(localized: "Notify enable failed: \(reason)"))
             return
         }
-        if characteristic.uuid == notifyUUID && characteristic.isNotifying {
-            handshakeEngine.markNotifySubscribed()
-            handshake = handshakeEngine.progress
-            appendSystemLog("FFF1 notifications active")
+        guard characteristic.uuid == notifyUUID else { return }
+        guard characteristic.isNotifying else {
+            failHandshake(String(localized: "FFF1 notifications were disabled"))
+            return
+        }
+
+        handshakeEngine.markNotifySubscribed()
+        handshake = handshakeEngine.progress
+        appendSystemLog("FFF1 notifications active; sending 0xA0")
+
+        // Send 0xA0 only after CCCD notification subscription is confirmed active.
+        let output = handshakeEngine.beginHandshake()
+        handshake = handshakeEngine.progress
+        if output.startAuthTimeout {
+            startAuthTimeout(for: peripheral, sessionID: activeSessionID)
+        }
+        if let writeChar = writeCharacteristic {
+            for frame in output.framesToWrite {
+                write(frame.data, label: frame.label, to: peripheral, characteristic: writeChar)
+            }
         }
     }
 
     fileprivate func handleDidUpdateValue(_ peripheral: CBPeripheral, characteristic: CBCharacteristic, data: Data?, error: Error?) {
+        guard isCurrentActivePeripheral(peripheral) else { return }
         if let error {
             appendSystemLog("RX error: \(error.localizedDescription)")
             return
@@ -291,11 +387,11 @@ public final class DongleBLEManager {
         guard characteristic.uuid == notifyUUID, let data else { return }
 
         guard let event = GTPlusProtocol.parseDownlink(data) else {
-            appendLog(BLEPacketLogEntry(direction: .rx, summary: "Unrecognized frame", data: data))
+            appendLog(BLEPacketLogEntry(direction: .rx, summary: "Invalid/corrupt frame ignored", data: data))
             return
         }
 
-        let name = peripheral.name ?? "GTPlus Dongle"
+        let name = GTPlusProtocol.sanitizePeripheralName(peripheral.name) ?? String(localized: "GTPlus Dongle")
         logDownlinkEvent(event, rawData: data)
 
         let output = handshakeEngine.handleDownlink(event)
@@ -303,19 +399,27 @@ public final class DongleBLEManager {
 
         if output.cancelAuthTimeout {
             authTimeoutTask?.cancel()
+            authTimeoutTask = nil
         }
         if let writeChar = writeCharacteristic {
             for frame in output.framesToWrite {
                 write(frame.data, label: frame.label, to: peripheral, characteristic: writeChar)
             }
         }
+        if let dongleErr = output.dongleError {
+            let localized = localizedDongleError(dongleErr.code)
+            lastDongleError = localized
+            if output.handshakeFailed {
+                failHandshake(localized)
+                return
+            }
+        }
         if output.becameReady {
             state = .ready(name)
         }
-        if let dongleErr = output.dongleError {
-            lastDongleError = localizedDongleError(dongleErr.code)
-        }
         if let outcome = output.locationOutcome {
+            locationTimeoutTask?.cancel()
+            locationTimeoutTask = nil
             switch outcome {
             case .locked(let coord):
                 lockStatus = .locked(coord, Date())
@@ -329,6 +433,33 @@ public final class DongleBLEManager {
     }
 
     // MARK: - Helpers
+
+    private func beginConnecting(to peripheral: CBPeripheral, displayName: String, rssi: Int?) {
+        if let previous = activePeripheral, previous.identifier != peripheral.identifier {
+            previous.delegate = nil
+            centralManager?.cancelPeripheralConnection(previous)
+        }
+        resetPeripheralSession()
+
+        activeSessionID &+= 1
+        lastRSSI = rssi
+        activePeripheral = peripheral
+        peripheral.delegate = delegateProxy
+        centralManager?.stopScan()
+        state = .connecting(displayName)
+        let rssiLabel = rssi.map { "\($0) dBm" } ?? "N/A"
+        appendSystemLog("Connecting to \(displayName) (RSSI \(rssiLabel))…")
+        centralManager?.connect(peripheral, options: nil)
+    }
+
+    private func pinTrustedPeripheral(_ id: UUID) {
+        trustedPeripheralID = id
+        UserDefaults.standard.set(id.uuidString, forKey: trustedIDDefaultsKey)
+    }
+
+    private func isCurrentActivePeripheral(_ peripheral: CBPeripheral) -> Bool {
+        activePeripheral?.identifier == peripheral.identifier
+    }
 
     private func logDownlinkEvent(_ event: GTPlusProtocol.DownlinkEvent, rawData: Data) {
         let summary: String = switch event {
@@ -351,18 +482,34 @@ public final class DongleBLEManager {
     }
 
     private func write(_ data: Data, label: String, to peripheral: CBPeripheral, characteristic: CBCharacteristic) {
+        let maxLen = peripheral.maximumWriteValueLength(for: .withoutResponse)
+        guard data.count <= maxLen else {
+            appendSystemLog("Write skipped (\(data.count)B exceeds MTU \(maxLen)B): \(label)")
+            return
+        }
         appendLog(BLEPacketLogEntry(direction: .tx, summary: label, data: data))
         peripheral.writeValue(data, for: characteristic, type: .withoutResponse)
     }
 
-    private func startAuthTimeout(for peripheral: CBPeripheral) {
+    private func startAuthTimeout(for peripheral: CBPeripheral, sessionID: UInt64) {
         authTimeoutTask?.cancel()
         authTimeoutTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(GTPlusProtocol.authTimeoutSeconds))
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, self.activeSessionID == sessionID else { return }
             if self.handshakeEngine.shouldFailOnAuthTimeout() {
                 self.failHandshake(String(localized: "Handshake timed out after 10 seconds"))
-                self.centralManager?.cancelPeripheralConnection(peripheral)
+            }
+        }
+    }
+
+    private func startLocationAckTimeout(sessionID: UInt64) {
+        locationTimeoutTask?.cancel()
+        locationTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(GTPlusProtocol.locationAckTimeoutSeconds))
+            guard !Task.isCancelled, let self, self.activeSessionID == sessionID else { return }
+            if self.handshakeEngine.failPendingLocationOnTimeout() {
+                self.lockStatus = .failed(String(localized: "No 0xBD confirmation received from dongle"))
+                self.appendSystemLog("Location ACK (0xBD) timed out after 5 seconds")
             }
         }
     }
@@ -383,19 +530,30 @@ public final class DongleBLEManager {
     }
 
     private func failHandshake(_ message: String) {
-        authTimeoutTask?.cancel()
+        // Suppress auto-reconnect so the error remains visible instead of looping silently.
+        shouldAutoReconnect = false
+        let peripheralToCancel = activePeripheral
         lastDongleError = message
         state = .error(message)
         appendSystemLog("Handshake error: \(message)")
+        resetPeripheralSession()
+        if let peripheralToCancel {
+            centralManager?.cancelPeripheralConnection(peripheralToCancel)
+        }
     }
 
     private func resetPeripheralSession() {
+        activeSessionID &+= 1
         authTimeoutTask?.cancel()
         authTimeoutTask = nil
+        locationTimeoutTask?.cancel()
+        locationTimeoutTask = nil
         activePeripheral?.delegate = nil
         activePeripheral = nil
         notifyCharacteristic = nil
         writeCharacteristic = nil
+        lastRSSI = nil
+        lockStatus = .idle
         handshakeEngine.reset()
         handshake = handshakeEngine.progress
     }
@@ -431,7 +589,7 @@ public final class DongleBLEManager {
     }
 }
 
-// MARK: - CoreBluetooth Delegate Proxy
+// MARK: - CoreBluetooth Synchronous Main-Queue Delegate Proxy
 
 private final class BLEDelegateProxy: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, @unchecked Sendable {
     private weak var owner: DongleBLEManager?
@@ -441,9 +599,8 @@ private final class BLEDelegateProxy: NSObject, CBCentralManagerDelegate, CBPeri
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        let cbState = central.state
-        Task { @MainActor [weak owner] in
-            owner?.handleCentralStateUpdate(cbState)
+        MainActor.assumeIsolated {
+            owner?.handleCentralStateUpdate(central.state)
         }
     }
 
@@ -455,51 +612,50 @@ private final class BLEDelegateProxy: NSObject, CBCentralManagerDelegate, CBPeri
     ) {
         let advertisedName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
         let rssiValue = RSSI.intValue
-        Task { @MainActor [weak owner] in
+        MainActor.assumeIsolated {
             owner?.handleDiscoveredPeripheral(peripheral, advertisedName: advertisedName, rssi: rssiValue)
         }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        Task { @MainActor [weak owner] in
+        MainActor.assumeIsolated {
             owner?.handleDidConnect(peripheral)
         }
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        Task { @MainActor [weak owner] in
+        MainActor.assumeIsolated {
             owner?.handleDidFailToConnect(peripheral, error: error)
         }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        Task { @MainActor [weak owner] in
+        MainActor.assumeIsolated {
             owner?.handleDidDisconnect(peripheral, error: error)
         }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-        Task { @MainActor [weak owner] in
+        MainActor.assumeIsolated {
             owner?.handleDidDiscoverServices(peripheral, error: error)
         }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        Task { @MainActor [weak owner] in
+        MainActor.assumeIsolated {
             owner?.handleDidDiscoverCharacteristics(peripheral, service: service, error: error)
         }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
-        Task { @MainActor [weak owner] in
+        MainActor.assumeIsolated {
             owner?.handleDidUpdateNotificationState(peripheral, characteristic: characteristic, error: error)
         }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        let data = characteristic.value
-        Task { @MainActor [weak owner] in
-            owner?.handleDidUpdateValue(peripheral, characteristic: characteristic, data: data, error: error)
+        MainActor.assumeIsolated {
+            owner?.handleDidUpdateValue(peripheral, characteristic: characteristic, data: characteristic.value, error: error)
         }
     }
 }

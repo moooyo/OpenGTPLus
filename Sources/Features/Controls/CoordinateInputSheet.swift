@@ -1,6 +1,5 @@
 import GTPlusCore
 import SwiftUI
-import UIKit
 
 struct CoordinateInputSheet: View {
     @Bindable var coordinator: AppCoordinator
@@ -14,8 +13,24 @@ struct CoordinateInputSheet: View {
         CoordinateParser.parse(coordinateText)
     }
 
+    private var trimmedAltitudeText: String {
+        altitudeText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var parsedAltitude: Double? {
-        Double(altitudeText.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !trimmedAltitudeText.isEmpty,
+              let raw = Double(trimmedAltitudeText) else {
+            return nil
+        }
+        return GTPlusProtocol.sanitizeAltitude(raw)
+    }
+
+    private var hasInvalidAltitudeInput: Bool {
+        !trimmedAltitudeText.isEmpty && parsedAltitude == nil
+    }
+
+    private var canSubmit: Bool {
+        parsedCoordinate != nil && !hasInvalidAltitudeInput
     }
 
     var body: some View {
@@ -28,13 +43,13 @@ struct CoordinateInputSheet: View {
                             .autocorrectionDisabled()
                             .font(.body.monospacedDigit())
 
-                        Button("Paste") {
-                            if let pasted = UIPasteboard.general.string {
-                                coordinateText = pasted
+                        PasteButton(payloadType: String.self) { strings in
+                            if let first = strings.first {
+                                coordinateText = String(first.prefix(CoordinateParser.maxInputUTF8Length))
                             }
                         }
-                        .font(.caption.weight(.semibold))
-                        .buttonStyle(.glass)
+                        .labelStyle(.iconOnly)
+                        .buttonBorderShape(.capsule)
                         .controlSize(.small)
                     }
 
@@ -50,10 +65,18 @@ struct CoordinateInputSheet: View {
                     Text("Supports decimal degrees, degrees-minutes, and DMS formats with zero network access.")
                 }
 
-                Section("Optional Altitude (meters)") {
+                Section {
                     TextField("Current: \(String(format: "%.1f", coordinator.targetAltitudeMeters)) m", text: $altitudeText)
                         .keyboardType(.numbersAndPunctuation)
                         .font(.body.monospacedDigit())
+
+                    if hasInvalidAltitudeInput {
+                        Label("Enter a numeric altitude between -500 and 10000 m", systemImage: "exclamationmark.circle")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                } header: {
+                    Text("Optional Altitude (meters)")
                 }
 
                 if let parsed = parsedCoordinate {
@@ -79,6 +102,7 @@ struct CoordinateInputSheet: View {
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.glassProminent)
+                            .disabled(hasInvalidAltitudeInput || coordinator.bleManager.lockStatus.isSending)
                         }
                     }
                 } else if !coordinateText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -96,11 +120,11 @@ struct CoordinateInputSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Move Map") {
-                        guard let parsed = parsedCoordinate else { return }
+                        guard let parsed = parsedCoordinate, !hasInvalidAltitudeInput else { return }
                         coordinator.focus(onInput: parsed, datum: datum, altitudeMeters: parsedAltitude)
                         dismiss()
                     }
-                    .disabled(parsedCoordinate == nil)
+                    .disabled(!canSubmit)
                 }
             }
         }

@@ -1,23 +1,20 @@
 import GTPlusCore
 import SwiftUI
-import UIKit
 
 struct LocationControlSheet: View {
     @Bindable var coordinator: AppCoordinator
     @Binding var selectedDetent: PresentationDetent
+    let compactDetent: PresentationDetent
 
-    @State private var searchText = ""
     @State private var showSaveAlert = false
     @State private var newSpotName = ""
     @State private var newSpotNote = ""
     @State private var copiedTarget = false
+    @State private var copyFeedbackID = 0
     @State private var feedbackCounter = 0
 
-    static let compactDetent: PresentationDetent = .height(132)
-
     private var isSending: Bool {
-        if case .sending = coordinator.bleManager.lockStatus { return true }
-        return false
+        coordinator.bleManager.lockStatus.isSending
     }
 
     private var lockButtonTitle: String {
@@ -52,6 +49,13 @@ struct LocationControlSheet: View {
         }
         .animation(.smooth(duration: 0.25), value: selectedDetent)
         .sensoryFeedback(.selection, trigger: feedbackCounter)
+        .task(id: copyFeedbackID) {
+            guard copyFeedbackID > 0 else { return }
+            copiedTarget = true
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            copiedTarget = false
+        }
         .sheet(isPresented: $coordinator.showCoordinateInputSheet) {
             CoordinateInputSheet(coordinator: coordinator)
                 .presentationDetents([.medium, .large])
@@ -79,14 +83,14 @@ struct LocationControlSheet: View {
         }
     }
 
-    // MARK: - Compact (~148pt) & Medium (~45%)
+    // MARK: - Compact & Medium Detents
 
     private var compactAndMediumBody: some View {
         VStack(spacing: 0) {
             compactHeader
                 .padding(.horizontal, 16)
                 .padding(.top, 18)
-                .padding(.bottom, selectedDetent == Self.compactDetent ? 12 : 12)
+                .padding(.bottom, 12)
 
             if selectedDetent == .medium {
                 Divider()
@@ -96,7 +100,14 @@ struct LocationControlSheet: View {
                     VStack(spacing: 12) {
                         quickFavoritesStrip
                         AltitudeControlView(coordinator: coordinator)
-                        coordinateSummaryCard
+                        TargetCoordinateSummaryCard(
+                            coordinator: coordinator,
+                            copiedTarget: copiedTarget
+                        ) {
+                            ClipboardHelper.copyLocal(coordinator.targetWGS84.formattedDecimal)
+                            copyFeedbackID += 1
+                            feedbackCounter += 1
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 14)
@@ -114,14 +125,14 @@ struct LocationControlSheet: View {
         NavigationStack {
             FavoritesListView(
                 coordinator: coordinator,
-                searchText: $searchText
+                searchText: $coordinator.favoritesSearchText
             ) {
                 withAnimation(.smooth) {
-                    selectedDetent = Self.compactDetent
+                    selectedDetent = compactDetent
                 }
             }
             .searchable(
-                text: $searchText,
+                text: $coordinator.favoritesSearchText,
                 placement: .navigationBarDrawer(displayMode: .always),
                 prompt: "Filter saved spots or paste lat, lon"
             )
@@ -138,7 +149,7 @@ struct LocationControlSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         withAnimation(.smooth) {
-                            selectedDetent = Self.compactDetent
+                            selectedDetent = compactDetent
                         }
                     } label: {
                         Label("Back to Map", systemImage: "chevron.down")
@@ -152,39 +163,8 @@ struct LocationControlSheet: View {
 
     private var compactHeader: some View {
         VStack(alignment: .leading, spacing: 11) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(coordinator.targetWGS84.formattedHemisphere)
-                    .font(.headline.monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-
-                HStack(spacing: 6) {
-                    if coordinator.isChinaDatumConversionActive {
-                        Text("GCJ-02 → WGS-84")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.14), in: .capsule)
-                            .fixedSize()
-                    }
-
-                    Text(String(format: "%.0f m", coordinator.targetAltitudeMeters))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-
-                    Text("·")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-
-                    Button {
-                        coordinator.showDiagnosticsSheet = true
-                    } label: {
-                        statusSubtitle
-                    }
-                    .buttonStyle(.plain)
-                }
+            CompactTargetReadout(coordinator: coordinator) {
+                coordinator.showDiagnosticsSheet = true
             }
 
             HStack(spacing: 10) {
@@ -239,6 +219,84 @@ struct LocationControlSheet: View {
         }
     }
 
+    // MARK: - Medium Detent Quick Jump
+
+    private var quickFavoritesStrip: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Quick Jump", systemImage: "star.fill")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Button {
+                    withAnimation(.smooth) {
+                        selectedDetent = .large
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("All & Search")
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+            }
+
+            QuickJumpChipsRow(coordinator: coordinator) { spot in
+                feedbackCounter += 1
+                coordinator.focus(onFavorite: spot)
+            }
+        }
+        .padding(14)
+        .background(
+            Color.primary.opacity(0.05),
+            in: ConcentricRectangle(corners: .concentric, isUniform: true)
+        )
+    }
+}
+
+// MARK: - Isolated High-Frequency Coordinate Subviews
+
+private struct CompactTargetReadout: View {
+    let coordinator: AppCoordinator
+    let onTapStatus: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(coordinator.targetWGS84.formattedHemisphere)
+                .font(.headline.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+
+            HStack(spacing: 6) {
+                if coordinator.isChinaDatumConversionActive {
+                    Text("GCJ-02 → WGS-84")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.orange.opacity(0.14), in: .capsule)
+                        .fixedSize()
+                }
+
+                Text(String(format: "%.0f m", coordinator.targetAltitudeMeters))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+
+                Text("·")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+
+                Button(action: onTapStatus) {
+                    statusSubtitle
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens Bluetooth handshake and CoreLocation diagnostics")
+            }
+        }
+    }
+
     @ViewBuilder
     private var statusSubtitle: some View {
         switch coordinator.bleManager.lockStatus {
@@ -271,78 +329,54 @@ struct LocationControlSheet: View {
             }
         }
     }
+}
 
-    // MARK: - Medium Detent Cards
+private struct QuickJumpChipsRow: View {
+    let coordinator: AppCoordinator
+    let onSelect: (SavedLocation) -> Void
 
-    private var quickFavoritesStrip: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Quick Jump", systemImage: "star.fill")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Button {
-                    withAnimation(.smooth) {
-                        selectedDetent = .large
+    var body: some View {
+        let spots = Array((coordinator.favoritesStore.favorites + coordinator.favoritesStore.presets).prefix(6))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(spots) { spot in
+                    let isNear = CoordinateTransform.distanceMeters(from: spot.wgs84, to: coordinator.targetWGS84) < 25.0
+                    Button {
+                        onSelect(spot)
+                    } label: {
+                        Label(
+                            spot.name,
+                            systemImage: isNear ? "checkmark.circle.fill" : (spot.isPreset ? "mappin" : "star.fill")
+                        )
+                        .font(.caption.weight(.medium))
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("All & Search")
-                        Image(systemName: "magnifyingglass")
-                    }
-                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.glass)
+                    .tint(isNear ? .accentColor : nil)
+                    .controlSize(.small)
                 }
             }
-
-            let spots = Array((coordinator.favoritesStore.favorites + coordinator.favoritesStore.presets).prefix(6))
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(spots) { spot in
-                        let isNear = CoordinateTransform.distanceMeters(from: spot.wgs84, to: coordinator.targetWGS84) < 25.0
-                        Button {
-                            feedbackCounter += 1
-                            coordinator.focus(onFavorite: spot)
-                        } label: {
-                            Label(
-                                spot.name,
-                                systemImage: isNear ? "checkmark.circle.fill" : (spot.isPreset ? "mappin" : "star.fill")
-                            )
-                            .font(.caption.weight(.medium))
-                        }
-                        .buttonStyle(.glass)
-                        .tint(isNear ? .accentColor : nil)
-                        .controlSize(.small)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
+            .padding(.vertical, 2)
         }
-        .padding(14)
-        .background(
-            Color.primary.opacity(0.05),
-            in: ConcentricRectangle(corners: .concentric, isUniform: true)
-        )
     }
+}
 
-    private var coordinateSummaryCard: some View {
+private struct TargetCoordinateSummaryCard: View {
+    let coordinator: AppCoordinator
+    let copiedTarget: Bool
+    let onCopy: () -> Void
+
+    var body: some View {
         let wgs = coordinator.targetWGS84
         let wire = GTPlusProtocol.formatWGSString(latitude: wgs.latitude, longitude: wgs.longitude)
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("Target Coordinates", systemImage: "scope")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Button(copiedTarget ? String(localized: "Copied") : String(localized: "Copy")) {
-                    UIPasteboard.general.string = wgs.formattedDecimal
-                    copiedTarget = true
-                    feedbackCounter += 1
-                    Task {
-                        try? await Task.sleep(for: .seconds(1.5))
-                        copiedTarget = false
-                    }
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.glass)
-                .controlSize(.small)
+                Button(copiedTarget ? String(localized: "Copied") : String(localized: "Copy"), action: onCopy)
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
             }
 
             LabeledContent("WGS-84") {
@@ -401,7 +435,7 @@ private struct RestoreRealGPSSheet: View {
                 Text(
                     isRestored
                         ? String(localized: "The dongle has disconnected and iOS is back to using native location sources.")
-                        : String(localized: "GTPlus / MapMX hardware has no software reset opcode. Unplug the USB-C dongle from your iPhone to immediately restore native iOS GPS.")
+                        : String(localized: "GTPlus / MapMX hardware has no software reset opcode. Unplug the USB-C dongle from your iPhone to immediately restore native iOS GPS. Always unplug the dongle when unused because its BLE control channel is unencrypted.")
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)

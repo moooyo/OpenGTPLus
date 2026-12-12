@@ -39,7 +39,11 @@ struct DongleStatusPill: View {
         .buttonStyle(.plain)
         .animation(.smooth(duration: 0.3), value: connectionState)
         .animation(.smooth(duration: 0.3), value: isAccessoryVerified)
-        .accessibilityLabel("Dongle status: \(primaryTitle)")
+        .accessibilityLabel(
+            isAccessoryVerified
+                ? String(localized: "Dongle status: \(primaryTitle), Hardware GPS verified")
+                : String(localized: "Dongle status: \(primaryTitle)")
+        )
         .accessibilityHint("Opens Bluetooth handshake and CoreLocation diagnostics")
     }
 

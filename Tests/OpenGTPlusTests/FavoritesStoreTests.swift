@@ -85,9 +85,41 @@ struct FavoritesStoreTests {
         store.move(ids: [idA], before: idB)
         #expect(store.favorites.map(\.name) == ["A", "B", "C"])
 
+        // Self-drop and unknown targetID must be no-ops (never teleport to end)
+        store.move(ids: [idA], before: idA)
+        #expect(store.favorites.map(\.name) == ["A", "B", "C"])
+        store.move(ids: [idA], before: UUID())
+        #expect(store.favorites.map(\.name) == ["A", "B", "C"])
+
         // Reload confirms persisted order
         let reloaded = FavoritesStore(fileURL: url)
         #expect(reloaded.favorites.map(\.name) == ["A", "B", "C"])
+    }
+
+    @Test("Backs up corrupt JSON instead of silently wiping and excludes file from iCloud backup")
+    func corruptRecoveryAndPrivacyProtection() throws {
+        let url = makeTempStoreURL()
+        let dir = url.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("{not valid json".utf8).write(to: url)
+
+        let store = FavoritesStore(fileURL: url)
+        #expect(store.favorites.isEmpty)
+        #expect(store.loadError != nil)
+        let backupURL = dir.appendingPathComponent("favorites.corrupt.json")
+        #expect(FileManager.default.fileExists(atPath: backupURL.path))
+
+        // Non-finite altitude and invalid coordinate are safely sanitized/rejected so JSON encoding never breaks
+        store.add(name: "BadCoord", wgs84: GeoCoordinate(latitude: .nan, longitude: 0), altitudeMeters: 10)
+        #expect(store.favorites.isEmpty)
+        store.add(name: "SafeAlt", wgs84: GeoCoordinate(latitude: 37.33, longitude: -122.01), altitudeMeters: .infinity)
+        #expect(store.favorites.count == 1)
+        #expect(store.favorites[0].altitudeMeters == 0.0)
+
+        let values = try url.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(values.isExcludedFromBackup == true)
     }
 
     @Test("Filters favorites and presets offline by name, note, and coordinate text")

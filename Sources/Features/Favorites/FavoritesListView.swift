@@ -123,6 +123,7 @@ struct FavoritesListView: View {
 
             if coordinator.bleManager.state.isReady {
                 Button {
+                    guard spot.wgs84.isValid else { return }
                     coordinator.focus(onFavorite: spot)
                     coordinator.lockTargetLocation()
                     onSelectLocation()
@@ -132,6 +133,7 @@ struct FavoritesListView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
+                .disabled(!spot.wgs84.isValid || coordinator.bleManager.lockStatus.isSending)
                 .accessibilityLabel("Lock \(spot.name)")
             }
         }

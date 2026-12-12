@@ -124,6 +124,40 @@ struct GTPlusProtocolTests {
         )
         #expect(GTPlusProtocol.parseDownlink(Data([0x00, 0x55, 0x04, 0xD5, 0x02, 0x2F])) == nil)
         #expect(GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x02])) == nil)
+
+        // Reject bad CRC
+        #expect(GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x05, 0xBD, 0x00, 0x00, 0xFF])) == nil)
+        // Reject declared LEN mismatch
+        #expect(GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x06, 0xD5, 0x02, 0x31])) == nil)
+        // Reject 5-byte payload-less 0xD5 where bytes[4] would be CRC
+        let shortReadyCRC = GTPlusProtocol.checksum([0xFF, 0x55, 0x03, 0xD5])
+        #expect(GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x03, 0xD5, shortReadyCRC])) == nil)
+    }
+
+    @Test("Safely sanitizes non-finite/extreme altitudes, coordinates, and peripheral names")
+    func inputHardening() {
+        // Non-finite and -0.0 altitudes normalize safely without LEN overflow
+        #expect(GTPlusProtocol.hexString(for: GTPlusProtocol.buildAltitudeFrame(meters: .nan)) == "ff 55 06 be 30 2e 30 a6")
+        #expect(GTPlusProtocol.hexString(for: GTPlusProtocol.buildAltitudeFrame(meters: -0.02)) == "ff 55 06 be 30 2e 30 a6")
+        let hugeAlt = GTPlusProtocol.buildAltitudeFrame(meters: 1e300)
+        #expect(hugeAlt.count <= 16)
+        #expect(GTPlusProtocol.sanitizeAltitude(.infinity) == nil)
+        #expect(GTPlusProtocol.sanitizeAltitude(1e300) == nil)
+
+        // Non-finite / out-of-range coordinates never trap and preserve trailing '*'
+        let safeInf = GTPlusProtocol.formatWGSString(latitude: .infinity, longitude: .nan)
+        #expect(safeInf.count == 34 && safeInf.hasSuffix("*"))
+        let clamped = GTPlusProtocol.formatWGSString(latitude: 120.0, longitude: -250.0)
+        #expect(clamped == "$WGS:9000.000000,N,18000.000000,W*")
+
+        // Peripheral name sanitization strips control/BiDi chars and truncates
+        #expect(GTPlusProtocol.sanitizePeripheralName("Accessory-\u{202E}EE0B\n\r") == "Accessory-EE0B")
+        let longName = "Accessory-" + String(repeating: "X", count: 80)
+        #expect((GTPlusProtocol.sanitizePeripheralName(longName)?.count ?? 0) == 32)
+
+        // Hex truncation helper
+        let truncated = GTPlusProtocol.hexString(for: Data([0xFF, 0x55, 0x04, 0xE1]), maxBytes: 2)
+        #expect(truncated == "ff 55 … (+2B)")
     }
 
     // MARK: - Coordinate Transform

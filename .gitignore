@@ -9,3 +9,9 @@ xcuserdata/
 *.dSYM
 *.mobileprovision
 *.p12
+*.cer
+*.key
+*.pem
+LocalSigning.xcconfig
+.env
+.env.*

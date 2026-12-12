@@ -8,6 +8,8 @@ public enum BLEPacketDirection: String, Sendable {
 }
 
 public struct BLEPacketLogEntry: Identifiable, Equatable, Sendable {
+    public static let maxLoggedHexBytes = 64
+
     public let id: UUID
     public let timestamp: Date
     public let direction: BLEPacketDirection
@@ -27,12 +29,32 @@ public struct BLEPacketLogEntry: Identifiable, Equatable, Sendable {
         self.direction = direction
         self.summary = summary
         if let data {
-            self.hexString = GTPlusProtocol.hexString(for: data)
+            self.hexString = GTPlusProtocol.hexString(for: data, maxBytes: Self.maxLoggedHexBytes)
             self.byteCount = data.count
         } else {
             self.hexString = nil
             self.byteCount = 0
         }
+    }
+}
+
+public struct DiscoveredDongle: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let rssi: Int?
+    public let lastSeen: Date
+
+    public init(id: UUID, name: String, rssi: Int?, lastSeen: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.rssi = rssi
+        self.lastSeen = lastSeen
+    }
+
+    /// USB-C attached dongles typically report strong RSSI (>= -65 dBm).
+    public var isWeakSignal: Bool {
+        guard let rssi else { return true }
+        return rssi < -65
     }
 }
 

@@ -38,7 +38,7 @@ public final class LiveLocationMonitor {
         case .authorizedWhenInUse, .authorizedAlways:
             locManager.startUpdatingLocation()
         default:
-            break
+            clearCachedFix()
         }
     }
 
@@ -53,19 +53,30 @@ public final class LiveLocationMonitor {
 
     fileprivate func handleAuthorizationChange(_ status: CLAuthorizationStatus) {
         authorizationStatus = status
-        if status == .authorizedWhenInUse || status == .authorizedAlways {
+        switch status {
+        case .authorizedWhenInUse, .authorizedAlways:
             manager?.startUpdatingLocation()
+        default:
+            manager?.stopUpdatingLocation()
+            clearCachedFix()
         }
     }
 
     fileprivate func handleLocations(_ locations: [CLLocation]) {
-        guard let latest = locations.last else { return }
-        currentCoordinate = GeoCoordinate(
+        guard let latest = locations.last(where: {
+            $0.horizontalAccuracy >= 0 && CLLocationCoordinate2DIsValid($0.coordinate)
+        }) else {
+            return
+        }
+        let coord = GeoCoordinate(
             latitude: latest.coordinate.latitude,
             longitude: latest.coordinate.longitude
         )
-        altitudeMeters = latest.verticalAccuracy >= 0 ? latest.altitude : nil
-        horizontalAccuracy = latest.horizontalAccuracy >= 0 ? latest.horizontalAccuracy : nil
+        guard coord.isValid else { return }
+
+        currentCoordinate = coord
+        altitudeMeters = latest.verticalAccuracy >= 0 && latest.altitude.isFinite ? latest.altitude : nil
+        horizontalAccuracy = latest.horizontalAccuracy.isFinite ? latest.horizontalAccuracy : nil
         isProducedByAccessory = latest.sourceInformation?.isProducedByAccessory ?? false
         isSimulatedBySoftware = latest.sourceInformation?.isSimulatedBySoftware ?? false
         lastUpdated = latest.timestamp
@@ -74,6 +85,15 @@ public final class LiveLocationMonitor {
 
     fileprivate func handleError(_ error: Error) {
         lastError = error.localizedDescription
+    }
+
+    private func clearCachedFix() {
+        currentCoordinate = nil
+        altitudeMeters = nil
+        horizontalAccuracy = nil
+        isProducedByAccessory = false
+        isSimulatedBySoftware = false
+        lastUpdated = nil
     }
 }
 
@@ -85,20 +105,19 @@ private final class LocationDelegateProxy: NSObject, CLLocationManagerDelegate, 
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let status = manager.authorizationStatus
-        Task { @MainActor [weak owner] in
-            owner?.handleAuthorizationChange(status)
+        MainActor.assumeIsolated {
+            owner?.handleAuthorizationChange(manager.authorizationStatus)
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        Task { @MainActor [weak owner] in
+        MainActor.assumeIsolated {
             owner?.handleLocations(locations)
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor [weak owner] in
+        MainActor.assumeIsolated {
             owner?.handleError(error)
         }
     }

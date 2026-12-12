@@ -4,6 +4,22 @@ import GTPlusCore
 import MapKit
 import Observation
 import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+/// Writes text to the iOS pasteboard locally only (no Universal Clipboard Handoff sync) with automatic expiry.
+@MainActor
+public enum ClipboardHelper {
+    public static func copyLocal(_ text: String, expireAfterSeconds: TimeInterval = 120) {
+        UIPasteboard.general.setItems(
+            [[UTType.plainText.identifier: text]],
+            options: [
+                .localOnly: true,
+                .expirationDate: Date().addingTimeInterval(expireAfterSeconds)
+            ]
+        )
+    }
+}
 
 public enum MapStyleChoice: String, CaseIterable, Identifiable, Sendable {
     case standard = "Standard"
@@ -51,6 +67,7 @@ public final class AppCoordinator {
 
     public var targetAltitudeMeters: Double = 45.0
     public var sendAltitudeWithLocation = true
+    public var favoritesSearchText = ""
 
     public var showDiagnosticsSheet = false
     public var showCoordinateInputSheet = false
@@ -109,8 +126,8 @@ public final class AppCoordinator {
 
     public func focus(onWGS84 coordinate: GeoCoordinate, altitudeMeters: Double? = nil) {
         guard coordinate.isValid else { return }
-        if let altitudeMeters {
-            targetAltitudeMeters = altitudeMeters
+        if let altitudeMeters, let safeAlt = GTPlusProtocol.sanitizeAltitude(altitudeMeters) {
+            targetAltitudeMeters = max(-50.0, min(3000.0, safeAlt))
         }
         let display = CoordinateTransform.wgs84ToGcj02(coordinate)
         mapCenterDisplayCoordinate = display

@@ -231,6 +231,16 @@
         }
       }
     },
+    "By dongle firmware design, FFF0 BLE communication is unencrypted. Unplug the USB-C dongle when not in use." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受配件固件协议限制，FFF0 蓝牙通道本身无加密。不使用时请直接拔出 USB-C 配件。"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "zh-Hans" : {
@@ -267,6 +277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清空"
+          }
+        }
+      }
+    },
+    "Connect" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接"
           }
         }
       }
@@ -401,6 +421,16 @@
         }
       }
     },
+    "Discovered Dongles" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发现的配件"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "zh-Hans" : {
@@ -451,12 +481,32 @@
         }
       }
     },
+    "Dongle status: %@, Hardware GPS verified" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配件状态：%@，iOS 硬件定位已核验"
+          }
+        }
+      }
+    },
     "Dongle status: %@" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "配件状态：%@"
+          }
+        }
+      }
+    },
+    "Enter a numeric altitude between -500 and 10000 m" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入 -500 至 10000 米之间的有效数字海拔"
           }
         }
       }
@@ -501,6 +551,26 @@
         }
       }
     },
+    "FFF1 notifications were disabled" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FFF1 通知未能保持开启"
+          }
+        }
+      }
+    },
+    "Forget" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解除绑定"
+          }
+        }
+      }
+    },
     "Filter saved spots or paste lat, lon" : {
       "localizations" : {
         "zh-Hans" : {
@@ -521,12 +591,92 @@
         }
       }
     },
-    "GTPlus / MapMX hardware has no software reset opcode. Unplug the USB-C dongle from your iPhone to immediately restore native iOS GPS." : {
+    "GTPlus / MapMX hardware has no software reset opcode. Unplug the USB-C dongle from your iPhone to immediately restore native iOS GPS. Always unplug the dongle when unused because its BLE control channel is unencrypted." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GTPlus / MapMX 硬件不支持软件重置指令。请直接从 iPhone 拔出 USB-C 配件，系统将立即恢复原生真实 GPS 定位。"
+            "value" : "GTPlus / MapMX 硬件不支持软件重置指令。请直接从 iPhone 拔出 USB-C 配件以立即恢复真实 GPS 定位；由于蓝牙控制通道无加密，不使用时建议始终拔出配件。"
+          }
+        }
+      }
+    },
+    "GTPlus Dongle" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GTPlus 配件"
+          }
+        }
+      }
+    },
+    "Incompatible FFF1/FFF2 GATT properties" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FFF1 / FFF2 特征属性不兼容"
+          }
+        }
+      }
+    },
+    "No 0xBD confirmation received from dongle" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待配件 0xBD 确认超时"
+          }
+        }
+      }
+    },
+    "Pinned" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已绑定"
+          }
+        }
+      }
+    },
+    "Pinned Dongle" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已绑定配件"
+          }
+        }
+      }
+    },
+    "Saved favorites file exceeded size limit and was backed up." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收藏文件超出大小限制，已自动备份。"
+          }
+        }
+      }
+    },
+    "Saved favorites file was unreadable and has been backed up." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收藏文件损坏无法读取，已自动备份原文件。"
+          }
+        }
+      }
+    },
+    "Weak signal — verify dongle" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "信号较弱，请确认是否为本机配件"
           }
         }
       }

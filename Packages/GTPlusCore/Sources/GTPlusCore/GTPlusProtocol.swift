@@ -10,6 +10,10 @@ public enum GTPlusProtocol {
 
     public static let frameHeader: [UInt8] = [0xFF, 0x55]
     public static let authTimeoutSeconds: TimeInterval = 10.0
+    public static let locationAckTimeoutSeconds: TimeInterval = 5.0
+    public static let maxFramePayloadLength = 252
+    public static let maxDownlinkFrameLength = 257
+    public static let validAltitudeRange: ClosedRange<Double> = -500.0...10_000.0
 
     // MARK: - Opcodes
 
@@ -83,8 +87,32 @@ public enum GTPlusProtocol {
 
     /// Returns whether a BLE peripheral name matches known GTPlus / MapMX prefixes.
     public static func matchesPeripheralName(_ name: String?) -> Bool {
-        guard let name else { return false }
-        return deviceNamePrefixes.contains { name.hasPrefix($0) }
+        guard let sanitized = sanitizePeripheralName(name) else { return false }
+        return deviceNamePrefixes.contains { sanitized.hasPrefix($0) }
+    }
+
+    /// Strips control/BiDi/newline characters and caps untrusted BLE peripheral names for safe display.
+    public static func sanitizePeripheralName(_ raw: String?, maxLength: Int = 32) -> String? {
+        guard let raw else { return nil }
+        let scalars = raw.unicodeScalars.filter { scalar in
+            let v = scalar.value
+            // Reject C0/C1 control chars, DEL, and Unicode BiDi format overrides.
+            if v < 0x20 || (v >= 0x7F && v <= 0x9F) { return false }
+            if (v >= 0x202A && v <= 0x202E) || (v >= 0x2066 && v <= 0x2069) || v == 0x200E || v == 0x200F {
+                return false
+            }
+            return true
+        }
+        let cleaned = String(String.UnicodeScalarView(scalars))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return nil }
+        return String(cleaned.prefix(maxLength))
+    }
+
+    /// Clamps and validates an altitude value into the hardware-safe range, normalizing `-0.0` to `0.0`.
+    public static func sanitizeAltitude(_ meters: Double) -> Double? {
+        guard meters.isFinite, validAltitudeRange.contains(meters) else { return nil }
+        return abs(meters) < 0.05 ? 0.0 : meters
     }
 
     /// Packed BCD encoding for integers in 0...99.
@@ -104,23 +132,38 @@ public enum GTPlusProtocol {
 
     /// Wraps a command and payload into `[0xFF, 0x55, LEN, CMD, PAYLOAD..., CRC]`.
     public static func buildFrame(command: UplinkCommand, payload: [UInt8]) -> Data {
-        let len = UInt8((3 + payload.count) & 0xFF)
+        let safePayload = payload.count > maxFramePayloadLength
+            ? Array(payload.prefix(maxFramePayloadLength))
+            : payload
+        let len = UInt8(3 + safePayload.count)
         var bytes: [UInt8] = [0xFF, 0x55, len, command.rawValue]
-        bytes.append(contentsOf: payload)
+        bytes.reserveCapacity(safePayload.count + 5)
+        bytes.append(contentsOf: safePayload)
         bytes.append(checksum(bytes))
         return Data(bytes)
     }
 
     /// Formats raw bytes as space-separated lowercase hexadecimal (e.g. `ff 55 04 e1 01 3a`).
-    public static func hexString(for data: Data) -> String {
-        data.map { byte in
-            let hi = hexDigits[Int(byte >> 4)]
-            let lo = hexDigits[Int(byte & 0x0F)]
-            return String([hi, lo])
-        }.joined(separator: " ")
+    /// Pass `maxBytes` to bound formatting cost for untrusted notifications.
+    public static func hexString(for data: Data, maxBytes: Int? = nil) -> String {
+        guard !data.isEmpty else { return "" }
+        let limit = maxBytes.map { min($0, data.count) } ?? data.count
+        var out: [UInt8] = []
+        out.reserveCapacity(limit * 3)
+        for index in 0..<limit {
+            if index > 0 { out.append(0x20) }
+            let byte = data[data.index(data.startIndex, offsetBy: index)]
+            out.append(hexASCII[Int(byte >> 4)])
+            out.append(hexASCII[Int(byte & 0x0F)])
+        }
+        let hex = String(decoding: out, as: UTF8.self)
+        if limit < data.count {
+            return "\(hex) … (+\(data.count - limit)B)"
+        }
+        return hex
     }
 
-    private static let hexDigits: [Character] = Array("0123456789abcdef")
+    private static let hexASCII: [UInt8] = Array("0123456789abcdef".utf8)
 
     // MARK: - Uplink Frame Builders
 
@@ -160,11 +203,14 @@ public enum GTPlusProtocol {
     }
 
     /// Formats a WGS-84 coordinate into the `$WGS:<latDM>,<N|S>,<lonDM>,<E|W>*` payload string.
+    /// Safely clamps non-finite or out-of-range inputs so it never traps or truncates the `*` terminator.
     public static func formatWGSString(latitude: Double, longitude: Double) -> String {
-        let ns = latitude > 0 ? "N" : "S"
-        let ew = longitude > 0 ? "E" : "W"
-        let latDM = formatDM(latitude, degreeWidth: 2)
-        let lonDM = formatDM(longitude, degreeWidth: 3)
+        let safeLat = latitude.isFinite ? max(-90.0, min(90.0, latitude)) : 0.0
+        let safeLon = longitude.isFinite ? max(-180.0, min(180.0, longitude)) : 0.0
+        let ns = safeLat > 0 ? "N" : "S"
+        let ew = safeLon > 0 ? "E" : "W"
+        let latDM = formatDM(safeLat, degreeWidth: 2, maxDegrees: 90)
+        let lonDM = formatDM(safeLon, degreeWidth: 3, maxDegrees: 180)
         let raw = "$WGS:\(latDM),\(ns),\(lonDM),\(ew)*"
         return raw.padding(toLength: 34, withPad: " ", startingAt: 0)
     }
@@ -181,19 +227,40 @@ public enum GTPlusProtocol {
     }
 
     /// Builds the variable-length `0xBE` altitude frame (`"%.1f"` ASCII meters).
+    /// Non-finite values default to `0.0`; finite values are clamped to `validAltitudeRange`.
     public static func buildAltitudeFrame(meters: Double) -> Data {
-        let formatted = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), meters)
+        let clamped: Double
+        if meters.isFinite {
+            let bounded = max(validAltitudeRange.lowerBound, min(validAltitudeRange.upperBound, meters))
+            clamped = abs(bounded) < 0.05 ? 0.0 : bounded
+        } else {
+            clamped = 0.0
+        }
+        let formatted = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), clamped)
         return buildFrame(command: .setAltitude, payload: Array(formatted.utf8))
     }
 
     // MARK: - Downlink Frame Parser
 
-    /// Parses a notification payload received from characteristic `FFF1`.
+    /// Parses and validates a notification payload received from characteristic `FFF1`.
+    /// Enforces header (`FF 55`), declared `LEN` (`bytes[2]`), and 8-bit `CRC` integrity.
     public static func parseDownlink(_ data: Data) -> DownlinkEvent? {
+        guard data.count >= 5, data.count <= maxDownlinkFrameLength else { return nil }
         let bytes = [UInt8](data)
-        guard bytes.count >= 5, bytes[0] == 0xFF, bytes[1] == 0x55 else {
+        guard bytes[0] == 0xFF, bytes[1] == 0x55 else {
             return nil
         }
+
+        let declaredLen = Int(bytes[2])
+        guard declaredLen >= 3, bytes.count == declaredLen + 2 else {
+            return nil
+        }
+
+        let expectedCRC = checksum(Array(bytes.dropLast()))
+        guard bytes[bytes.count - 1] == expectedCRC else {
+            return nil
+        }
+
         let opcode = bytes[3]
         guard let cmd = DownlinkCommand(rawValue: opcode) else {
             return .unknown(opcode: opcode, raw: data)
@@ -202,8 +269,10 @@ public enum GTPlusProtocol {
         case .authChallenge:
             return .authChallenge(data)
         case .ready:
+            guard bytes.count >= 6 else { return nil }
             return .ready(statusByte: bytes[4])
         case .memoryAck:
+            guard bytes.count >= 6 else { return nil }
             return .memoryAck(statusByte: bytes[4])
         case .locationAck:
             guard bytes.count >= 7 else { return nil }
@@ -223,14 +292,14 @@ public enum GTPlusProtocol {
 
     /// Locale-safe integer-scaled degree-minute formatting.
     /// Avoids `NSString` localized float formatting dropping zero-padding.
-    private static func formatDM(_ value: Double, degreeWidth: Int) -> String {
-        let absVal = abs(value)
+    private static func formatDM(_ value: Double, degreeWidth: Int, maxDegrees: Int) -> String {
+        let absVal = min(Double(maxDegrees), abs(value))
         var degrees = Int(absVal)
         let minutes = (absVal - Double(degrees)) * 60.0
         var minScaled = Int64((minutes * 1_000_000.0).rounded())
         if minScaled >= 60_000_000 {
-            degrees += 1
-            minScaled -= 60_000_000
+            degrees = min(maxDegrees, degrees + 1)
+            minScaled = 0
         }
         let degStr = String(format: "%0\(degreeWidth)d", degrees)
         let minWhole = minScaled / 1_000_000

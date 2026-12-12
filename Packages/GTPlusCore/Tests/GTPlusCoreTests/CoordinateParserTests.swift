@@ -32,14 +32,28 @@ struct CoordinateParserTests {
         #expect(dm != nil)
         #expect(abs((dm?.latitude ?? 0) - 37.334606) < 0.00001)
         #expect(abs((dm?.longitude ?? 0) - (-122.009102)) < 0.00001)
+
+        // Space-separated prefix hemispheres must not steal the second hemisphere
+        let prefixDMS = CoordinateParser.parse(#"N 39° 54' 31.4" E 116° 23' 51.0""#)
+        #expect(prefixDMS != nil)
+        #expect(abs((prefixDMS?.latitude ?? 0) - 39.908722) < 0.0001)
+        #expect(abs((prefixDMS?.longitude ?? 0) - 116.397500) < 0.0001)
+
+        let prefixDec = CoordinateParser.parse("N 37.334606 W 122.009102")
+        #expect(prefixDec == GeoCoordinate(latitude: 37.334606, longitude: -122.009102))
     }
 
-    @Test("Rejects out-of-range and non-coordinate strings")
+    @Test("Rejects out-of-range, ZIP codes, dates, oversized strings, and non-coordinate text")
     func invalidInputs() {
         #expect(CoordinateParser.parse("Tiananmen Square") == nil)
         #expect(CoordinateParser.parse("95.0, 116.0") == nil)
         #expect(CoordinateParser.parse("39.0, 200.0") == nil)
         #expect(CoordinateParser.parse("39.0, 116.0 extra") == nil)
         #expect(CoordinateParser.parse("") == nil)
+        #expect(CoordinateParser.parse("02138") == nil)
+        #expect(CoordinateParser.parse("0000") == nil)
+        #expect(CoordinateParser.parse("12-25") == nil)
+        #expect(CoordinateParser.parse("12/25") == nil)
+        #expect(CoordinateParser.parse("a" + String(repeating: " ", count: 10_000) + "b") == nil)
     }
 }

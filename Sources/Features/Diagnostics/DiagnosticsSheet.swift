@@ -7,11 +7,13 @@ struct DiagnosticsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var copiedLogs = false
+    @State private var copyLogTriggerID = 0
 
     var body: some View {
         NavigationStack {
             List {
                 connectionSection
+                discoveredDonglesSection
                 handshakeSection
                 coreLocationSection
                 packetLogSection
@@ -24,13 +26,20 @@ struct DiagnosticsSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .task(id: copyLogTriggerID) {
+                guard copyLogTriggerID > 0 else { return }
+                copiedLogs = true
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
+                copiedLogs = false
+            }
         }
     }
 
     // MARK: - BLE Connection
 
     private var connectionSection: some View {
-        Section("BLE Control Plane (FFF0)") {
+        Section {
             switch coordinator.bleManager.state {
             case .bluetoothUnavailable(let reason):
                 ContentUnavailableView {
@@ -48,6 +57,16 @@ struct DiagnosticsSheet: View {
                 if let rssi = coordinator.bleManager.lastRSSI {
                     LabeledContent("Signal (RSSI)", value: "\(rssi) dBm")
                         .font(.subheadline.monospacedDigit())
+                }
+                if coordinator.bleManager.trustedPeripheralID != nil {
+                    LabeledContent("Pinned Dongle") {
+                        Button("Forget") {
+                            coordinator.bleManager.forgetTrustedDongle()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
                 }
                 if let error = coordinator.bleManager.lastDongleError {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -69,6 +88,60 @@ struct DiagnosticsSheet: View {
                     }
                 }
                 .padding(.vertical, 4)
+            }
+        } header: {
+            Text("BLE Control Plane (FFF0)")
+        } footer: {
+            Text("By dongle firmware design, FFF0 BLE communication is unencrypted. Unplug the USB-C dongle when not in use.")
+        }
+    }
+
+    // MARK: - Discovered Dongles (Manual Selection / Switching)
+
+    @ViewBuilder
+    private var discoveredDonglesSection: some View {
+        let dongles = coordinator.bleManager.discoveredDongles
+        if !dongles.isEmpty {
+            Section("Discovered Dongles") {
+                ForEach(dongles) { dongle in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(dongle.name)
+                                    .font(.subheadline.weight(.semibold))
+                                if coordinator.bleManager.trustedPeripheralID == dongle.id {
+                                    Text("Pinned")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.green)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1)
+                                        .background(Color.green.opacity(0.15), in: .capsule)
+                                }
+                            }
+                            HStack(spacing: 6) {
+                                if let rssi = dongle.rssi {
+                                    Text("\(rssi) dBm")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                                if dongle.isWeakSignal {
+                                    Text("Weak signal — verify dongle")
+                                        .font(.caption2)
+                                        .foregroundStyle(.orange)
+                                }
+                            }
+                        }
+
+                        Spacer()
+
+                        Button("Connect") {
+                            coordinator.bleManager.connect(toDiscovered: dongle.id)
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
+                }
             }
         }
     }
@@ -101,21 +174,7 @@ struct DiagnosticsSheet: View {
     private var coreLocationSection: some View {
         let loc = coordinator.locationMonitor
         return Section("CoreLocation Verification") {
-            LabeledContent("isProducedByAccessory") {
-                Text(loc.isProducedByAccessory ? String(localized: "Yes (Hardware GPS)") : String(localized: "No"))
-                    .font(.subheadline.monospaced())
-                    .foregroundStyle(loc.isProducedByAccessory ? .green : .secondary)
-            }
-            LabeledContent("isSimulatedBySoftware") {
-                Text(loc.isSimulatedBySoftware ? String(localized: "Yes") : String(localized: "No"))
-                    .font(.subheadline.monospaced())
-                    .foregroundStyle(.secondary)
-            }
-
-            if let coord = loc.currentCoordinate {
-                LabeledContent("Reported WGS-84", value: coord.formattedDecimal)
-                    .font(.footnote.monospacedDigit())
-            } else if loc.authorizationStatus == .denied || loc.authorizationStatus == .restricted {
+            if loc.authorizationStatus == .denied || loc.authorizationStatus == .restricted {
                 HStack {
                     Label("Location Permission Denied", systemImage: "location.slash")
                         .font(.footnote)
@@ -129,26 +188,42 @@ struct DiagnosticsSheet: View {
                     .controlSize(.small)
                 }
             } else {
-                Text("Waiting for CoreLocation fix…")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+                LabeledContent("isProducedByAccessory") {
+                    Text(loc.isProducedByAccessory ? String(localized: "Yes (Hardware GPS)") : String(localized: "No"))
+                        .font(.subheadline.monospaced())
+                        .foregroundStyle(loc.isProducedByAccessory ? .green : .secondary)
+                }
+                LabeledContent("isSimulatedBySoftware") {
+                    Text(loc.isSimulatedBySoftware ? String(localized: "Yes") : String(localized: "No"))
+                        .font(.subheadline.monospaced())
+                        .foregroundStyle(.secondary)
+                }
 
-            if let alt = loc.altitudeMeters {
-                LabeledContent("Reported Altitude", value: String(format: "%.1f m", alt))
-                    .font(.footnote.monospacedDigit())
-            }
+                if let coord = loc.currentCoordinate {
+                    LabeledContent("Reported WGS-84", value: coord.formattedDecimal)
+                        .font(.footnote.monospacedDigit())
+                } else {
+                    Text("Waiting for CoreLocation fix…")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
 
-            if let acc = loc.horizontalAccuracy {
-                LabeledContent("Horizontal Accuracy", value: String(format: "±%.1f m", acc))
-                    .font(.footnote.monospacedDigit())
-            }
+                if let alt = loc.altitudeMeters {
+                    LabeledContent("Reported Altitude", value: String(format: "%.1f m", alt))
+                        .font(.footnote.monospacedDigit())
+                }
 
-            if let locked = coordinator.lockedWGS84,
-               let delta = loc.distanceMeters(to: locked) {
-                LabeledContent("Offset from Target", value: String(format: "%.1f m", delta))
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(delta < 25 ? .green : .orange)
+                if let acc = loc.horizontalAccuracy {
+                    LabeledContent("Horizontal Accuracy", value: String(format: "±%.1f m", acc))
+                        .font(.footnote.monospacedDigit())
+                }
+
+                if let locked = coordinator.lockedWGS84,
+                   let delta = loc.distanceMeters(to: locked) {
+                    LabeledContent("Offset from Target", value: String(format: "%.1f m", delta))
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(delta < 25 ? .green : .orange)
+                }
             }
         }
     }
@@ -198,12 +273,8 @@ struct DiagnosticsSheet: View {
                 Spacer()
                 if !coordinator.bleManager.packetLog.isEmpty {
                     Button(copiedLogs ? String(localized: "Copied") : String(localized: "Copy")) {
-                        UIPasteboard.general.string = coordinator.bleManager.exportLogText()
-                        copiedLogs = true
-                        Task {
-                            try? await Task.sleep(for: .seconds(1.5))
-                            copiedLogs = false
-                        }
+                        ClipboardHelper.copyLocal(coordinator.bleManager.exportLogText())
+                        copyLogTriggerID += 1
                     }
                     .font(.caption)
 

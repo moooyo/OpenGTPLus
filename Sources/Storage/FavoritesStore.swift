@@ -39,37 +39,45 @@ public struct SavedLocation: Identifiable, Codable, Hashable, Sendable {
 @Observable
 @MainActor
 public final class FavoritesStore {
+    public static let maxFavorites = 500
+    public static let maxNameLength = 80
+    public static let maxNoteLength = 200
+    public static let maxFileSizeBytes = 2_000_000
+
     public private(set) var favorites: [SavedLocation] = []
+    public private(set) var loadError: String?
 
     /// Built-in offline verification presets anchored to `Accessory-EE0B` captures.
-    public var presets: [SavedLocation] {
-        [
-            SavedLocation(
-                id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
-                name: String(localized: "Tiananmen Square"),
-                note: String(localized: "Beijing · Hardware capture #1"),
-                wgs84: GeoCoordinate(latitude: 39.908722, longitude: 116.397499),
-                altitudeMeters: 45.0,
-                isPreset: true
-            ),
-            SavedLocation(
-                id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
-                name: String(localized: "Apple Park"),
-                note: String(localized: "Cupertino · Hardware capture #2"),
-                wgs84: GeoCoordinate(latitude: 37.334606, longitude: -122.009102),
-                altitudeMeters: 72.0,
-                isPreset: true
-            ),
-            SavedLocation(
-                id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
-                name: String(localized: "Tokyo Tower"),
-                note: String(localized: "Minato, Tokyo"),
-                wgs84: GeoCoordinate(latitude: 35.658581, longitude: 139.745433),
-                altitudeMeters: 20.0,
-                isPreset: true
-            )
-        ]
-    }
+    /// Cached once with constant timestamps so continuous map camera updates do not invalidate SwiftUI diffing.
+    public let presets: [SavedLocation] = [
+        SavedLocation(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+            name: String(localized: "Tiananmen Square"),
+            note: String(localized: "Beijing · Hardware capture #1"),
+            wgs84: GeoCoordinate(latitude: 39.908722, longitude: 116.397499),
+            altitudeMeters: 45.0,
+            isPreset: true,
+            createdAt: .distantPast
+        ),
+        SavedLocation(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
+            name: String(localized: "Apple Park"),
+            note: String(localized: "Cupertino · Hardware capture #2"),
+            wgs84: GeoCoordinate(latitude: 37.334606, longitude: -122.009102),
+            altitudeMeters: 72.0,
+            isPreset: true,
+            createdAt: .distantPast
+        ),
+        SavedLocation(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
+            name: String(localized: "Tokyo Tower"),
+            note: String(localized: "Minato, Tokyo"),
+            wgs84: GeoCoordinate(latitude: 35.658581, longitude: 139.745433),
+            altitudeMeters: 20.0,
+            isPreset: true,
+            createdAt: .distantPast
+        )
+    ]
 
     private let fileURL: URL
 
@@ -87,13 +95,16 @@ public final class FavoritesStore {
     }
 
     public func add(name: String, note: String = "", wgs84: GeoCoordinate, altitudeMeters: Double) {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { return }
+        let trimmedName = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNameLength))
+        guard !trimmedName.isEmpty, wgs84.isValid, favorites.count < Self.maxFavorites else { return }
+        let safeAltitude = GTPlusProtocol.sanitizeAltitude(altitudeMeters) ?? 0.0
+        let trimmedNote = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNoteLength))
+
         let spot = SavedLocation(
             name: trimmedName,
-            note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+            note: trimmedNote,
             wgs84: wgs84,
-            altitudeMeters: altitudeMeters,
+            altitudeMeters: safeAltitude,
             isPreset: false
         )
         favorites.insert(spot, at: 0)
@@ -121,8 +132,16 @@ public final class FavoritesStore {
         let moving = favorites.filter { sourceSet.contains($0.id) }
         guard !moving.isEmpty else { return }
 
+        // Self-drop is a no-op rather than teleporting to the end.
+        if let targetID, sourceSet.contains(targetID) {
+            return
+        }
+
         var remaining = favorites.filter { !sourceSet.contains($0.id) }
-        if let targetID, let insertIndex = remaining.firstIndex(where: { $0.id == targetID }) {
+        if let targetID {
+            guard let insertIndex = remaining.firstIndex(where: { $0.id == targetID }) else {
+                return
+            }
             remaining.insert(contentsOf: moving, at: insertIndex)
         } else {
             remaining.append(contentsOf: moving)
@@ -150,18 +169,68 @@ public final class FavoritesStore {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([SavedLocation].self, from: data) else {
-            return
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else { return }
+
+        do {
+            let attributes = try fm.attributesOfItem(atPath: fileURL.path)
+            if let size = attributes[.size] as? Int, size > Self.maxFileSizeBytes {
+                backupCorruptFile()
+                loadError = String(localized: "Saved favorites file exceeded size limit and was backed up.")
+                return
+            }
+
+            let data = try Data(contentsOf: fileURL)
+            let decoded = try JSONDecoder().decode([SavedLocation].self, from: data)
+            var seenIDs = Set<UUID>()
+            var sanitized: [SavedLocation] = []
+            sanitized.reserveCapacity(min(decoded.count, Self.maxFavorites))
+
+            for var item in decoded {
+                guard sanitized.count < Self.maxFavorites else { break }
+                guard !seenIDs.contains(item.id), item.wgs84.isValid else { continue }
+                let trimmedName = String(item.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNameLength))
+                guard !trimmedName.isEmpty else { continue }
+
+                item.name = trimmedName
+                item.note = String(item.note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNoteLength))
+                item.altitudeMeters = GTPlusProtocol.sanitizeAltitude(item.altitudeMeters) ?? 0.0
+                item.isPreset = false
+                seenIDs.insert(item.id)
+                sanitized.append(item)
+            }
+            favorites = sanitized
+            loadError = nil
+        } catch {
+            backupCorruptFile()
+            loadError = String(localized: "Saved favorites file was unreadable and has been backed up.")
         }
-        favorites = decoded
+    }
+
+    private func backupCorruptFile() {
+        let backupURL = fileURL.deletingLastPathComponent().appendingPathComponent("favorites.corrupt.json")
+        let fm = FileManager.default
+        try? fm.removeItem(at: backupURL)
+        try? fm.moveItem(at: fileURL, to: backupURL)
     }
 
     private func persist() {
-        let directory = fileURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(favorites) {
-            try? data.write(to: fileURL, options: [.atomic])
+        var directory = fileURL.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var dirValues = URLResourceValues()
+            dirValues.isExcludedFromBackup = true
+            try? directory.setResourceValues(dirValues)
+
+            let data = try JSONEncoder().encode(favorites)
+            try data.write(to: fileURL, options: [.atomic, .completeFileProtection])
+
+            var fileURLCopy = fileURL
+            var fileValues = URLResourceValues()
+            fileValues.isExcludedFromBackup = true
+            try? fileURLCopy.setResourceValues(fileValues)
+        } catch {
+            loadError = error.localizedDescription
         }
     }
 }
