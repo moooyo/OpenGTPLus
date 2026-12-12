@@ -20,26 +20,38 @@ struct PlaceSearchTabView: View {
         NavigationStack {
             List {
                 if let parsed = parsedCoordinate {
-                    Section("Coordinates") {
+                    Section {
                         Button {
                             coordinator.focus(onWGS84: parsed)
                             coordinator.selectedTab = .map
                         } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "scope")
-                                    .foregroundStyle(Color.accentColor)
+                            HStack(spacing: 14) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color.accentColor.opacity(0.14))
+                                        .frame(width: 40, height: 40)
+                                    Image(systemName: "scope")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                }
                                 Text(parsed.formattedDecimal)
-                                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                                    .font(.body.monospacedDigit().weight(.medium))
+                                    .foregroundStyle(.primary)
                                 Spacer()
                                 Image(systemName: "arrow.up.right.circle.fill")
                                     .foregroundStyle(.secondary)
                             }
+                            .padding(.vertical, 6)
                         }
+                        .buttonStyle(.plain)
+                    } header: {
+                        sectionHeader("Coordinates")
                     }
+                    .listSectionSeparator(.hidden)
                 }
 
                 if coordinator.placeSearchService.isSearching {
-                    Section("Places") {
+                    Section {
                         HStack(spacing: 10) {
                             ProgressView()
                                 .controlSize(.small)
@@ -47,57 +59,85 @@ struct PlaceSearchTabView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
+                        .padding(.vertical, 8)
+                    } header: {
+                        sectionHeader("Places")
                     }
+                    .listSectionSeparator(.hidden)
                 } else if !coordinator.placeSearchService.suggestions.isEmpty {
-                    Section("Places") {
+                    Section {
                         ForEach(coordinator.placeSearchService.suggestions) { suggestion in
                             Button {
                                 selectSuggestion(suggestion)
                             } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "mappin.circle.fill")
-                                        .foregroundStyle(Color.accentColor)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(suggestion.title)
+                                HStack(spacing: 14) {
+                                    ZStack {
+                                        Circle()
+                                            .fill(Color.accentColor.opacity(0.14))
+                                            .frame(width: 40, height: 40)
+                                        Image(systemName: "mappin")
                                             .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(Color.accentColor)
+                                    }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(suggestion.title)
+                                            .font(.body.weight(.medium))
                                             .foregroundStyle(.primary)
+                                            .lineLimit(1)
                                         if !suggestion.subtitle.isEmpty {
                                             Text(suggestion.subtitle)
-                                                .font(.caption)
+                                                .font(.subheadline)
                                                 .foregroundStyle(.secondary)
                                                 .lineLimit(1)
                                         }
                                     }
+                                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                                    Spacer(minLength: 0)
                                 }
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
+                    } header: {
+                        sectionHeader("Places")
                     }
+                    .listSectionSeparator(.hidden)
                 } else if let error = coordinator.placeSearchService.lastSearchError {
-                    Section("Places") {
+                    Section {
                         Text(error)
-                            .font(.footnote)
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .padding(.vertical, 6)
+                    } header: {
+                        sectionHeader("Places")
                     }
+                    .listSectionSeparator(.hidden)
                 }
 
                 if !matchingFavorites.isEmpty {
-                    Section("Favorites") {
+                    Section {
                         ForEach(matchingFavorites) { spot in
                             localSpotRow(spot)
                         }
+                    } header: {
+                        sectionHeader("Favorites")
                     }
+                    .listSectionSeparator(.hidden)
                 }
 
                 if !matchingPresets.isEmpty {
-                    Section("Presets") {
+                    Section {
                         ForEach(matchingPresets) { preset in
                             localSpotRow(preset)
                         }
+                    } header: {
+                        sectionHeader("Presets")
                     }
+                    .listSectionSeparator(.hidden)
                 }
             }
-            .listStyle(.insetGrouped)
+            .listStyle(.plain)
             .searchable(
                 text: $coordinator.searchQuery,
                 prompt: "Search places or coordinates"
@@ -109,6 +149,7 @@ struct PlaceSearchTabView: View {
                 coordinator.placeSearchService.updateQuery(newValue, biasRegion: coordinator.currentMapRegion)
             }
             .navigationTitle("Search")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -121,26 +162,46 @@ struct PlaceSearchTabView: View {
         }
     }
 
+    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .textCase(nil)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+    }
+
     private func localSpotRow(_ spot: SavedLocation) -> some View {
         Button {
             coordinator.focus(onFavorite: spot)
             coordinator.selectedTab = .map
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: spot.isPreset ? "mappin.and.ellipse" : "star.fill")
-                    .foregroundStyle(spot.isPreset ? Color.accentColor : Color.orange)
-                    .frame(width: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(spot.name)
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill((spot.isPreset ? Color.accentColor : Color.orange).opacity(0.14))
+                        .frame(width: 40, height: 40)
+                    Image(systemName: spot.isPreset ? "mappin" : "star.fill")
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(spot.isPreset ? Color.accentColor : Color.orange)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(spot.name)
+                        .font(.body.weight(.medium))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
                     if !spot.note.isEmpty {
                         Text(spot.note)
-                            .font(.caption)
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                Spacer(minLength: 0)
             }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

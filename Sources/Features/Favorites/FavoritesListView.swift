@@ -22,7 +22,7 @@ struct FavoritesListView: View {
     var body: some View {
         List {
             if !filteredFavorites.isEmpty {
-                Section("Saved Favorites") {
+                Section {
                     ForEach(filteredFavorites) { spot in
                         spotRow(spot)
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -79,17 +79,20 @@ struct FavoritesListView: View {
                     .onMove { source, destination in
                         coordinator.favoritesStore.moveOffsets(from: source, to: destination)
                     }
+                } header: {
+                    sectionHeader("Saved Favorites")
                 }
+                .listSectionSeparator(.hidden)
             } else if searchText.isEmpty {
-                Section("Saved Favorites") {
-                    HStack(spacing: 12) {
+                Section {
+                    HStack(spacing: 14) {
                         Image(systemName: "star")
                             .font(.body.weight(.medium))
                             .foregroundStyle(.secondary)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 40, height: 40)
                             .background(Color.secondary.opacity(0.1), in: .circle)
 
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text("No Saved Spots")
                                 .font(.subheadline.weight(.medium))
                             Text("Tap ☆ on the map to save a place")
@@ -97,12 +100,15 @@ struct FavoritesListView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 8)
+                } header: {
+                    sectionHeader("Saved Favorites")
                 }
+                .listSectionSeparator(.hidden)
             }
 
             if !filteredPresets.isEmpty {
-                Section("Presets") {
+                Section {
                     ForEach(filteredPresets) { preset in
                         spotRow(preset)
                             .contextMenu {
@@ -128,7 +134,10 @@ struct FavoritesListView: View {
                                 }
                             }
                     }
+                } header: {
+                    sectionHeader("Presets")
                 }
+                .listSectionSeparator(.hidden)
             }
         }
         .listStyle(.plain)
@@ -138,6 +147,15 @@ struct FavoritesListView: View {
         }
     }
 
+    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .textCase(nil)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+    }
+
     private func isLockedSpot(_ spot: SavedLocation) -> Bool {
         guard let locked = coordinator.lockedWGS84 else { return false }
         return CoordinateTransform.distanceMeters(from: locked, to: spot.wgs84) < 15.0
@@ -145,17 +163,17 @@ struct FavoritesListView: View {
 
     private func spotRow(_ spot: SavedLocation) -> some View {
         let lockedHere = isLockedSpot(spot)
-        return HStack(spacing: 12) {
+        return HStack(spacing: 14) {
             ZStack {
                 Circle()
                     .fill(badgeColor(for: spot, locked: lockedHere).opacity(0.14))
-                    .frame(width: 38, height: 38)
+                    .frame(width: 40, height: 40)
                 Image(systemName: lockedHere ? "checkmark" : (spot.isPreset ? "mappin" : "star.fill"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(badgeColor(for: spot, locked: lockedHere))
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(spot.name)
                     .font(.body.weight(.medium))
                     .foregroundStyle(.primary)
@@ -163,24 +181,27 @@ struct FavoritesListView: View {
 
                 if !spot.note.isEmpty {
                     Text(spot.note)
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
 
                 Text(shortCoordinate(spot.wgs84))
-                    .font(.caption2.monospacedDigit())
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(.tertiary)
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { dimensions in
+                dimensions[.leading]
             }
 
             Spacer(minLength: 4)
 
             if lockedHere {
                 Text("Locked")
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
                     .background(Color.green.opacity(0.14), in: .capsule)
             } else if coordinator.bleManager.state.isReady {
                 Button("Lock") {
@@ -192,7 +213,7 @@ struct FavoritesListView: View {
                 .disabled(!spot.wgs84.isValid || coordinator.bleManager.lockStatus.isSending)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 8)
         .contentShape(Rectangle())
         .onTapGesture {
             coordinator.focus(onFavorite: spot)
