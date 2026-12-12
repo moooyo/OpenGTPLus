@@ -1,0 +1,127 @@
+import CoreLocation
+import GTPlusCore
+import MapKit
+import SwiftUI
+
+struct MapWorkspaceView: View {
+    @Bindable var coordinator: AppCoordinator
+
+    @State private var sheetDetent: PresentationDetent = .height(156)
+    @Namespace private var zoomNamespace
+
+    private var isPersistentSheetPresented: Binding<Bool> {
+        Binding(
+            get: { !coordinator.showDiagnosticsSheet },
+            set: { _ in }
+        )
+    }
+
+    private var isTargetAtLockedSpot: Bool {
+        guard let locked = coordinator.lockedWGS84 else { return false }
+        return CoordinateTransform.distanceMeters(from: locked, to: coordinator.targetWGS84) < 5.0
+    }
+
+    var body: some View {
+        NavigationStack {
+            MapReader { _ in
+                Map(position: $coordinator.mapCameraPosition) {
+                    UserAnnotation()
+
+                    if let lockedDisplay = coordinator.lockedDisplayCoordinate {
+                        Annotation("Locked GPS", coordinate: CLLocationCoordinate2D(
+                            latitude: lockedDisplay.latitude,
+                            longitude: lockedDisplay.longitude
+                        )) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color.green.opacity(0.2))
+                                    .frame(width: 34, height: 34)
+                                Image(systemName: "mappin.circle.fill")
+                                    .font(.title2)
+                                    .foregroundStyle(.white, .green)
+                                    .shadow(radius: 2)
+                            }
+                        }
+                    }
+
+                    ForEach(coordinator.favoritesStore.favorites) { spot in
+                        let display = spot.mapDisplayCoordinate
+                        Marker(
+                            spot.name,
+                            systemImage: "star.fill",
+                            coordinate: CLLocationCoordinate2D(
+                                latitude: display.latitude,
+                                longitude: display.longitude
+                            )
+                        )
+                        .tint(.orange)
+                    }
+                }
+                .mapStyle(coordinator.mapStyleChoice.mapStyle)
+                .mapControls {
+                    MapUserLocationButton()
+                    MapCompass()
+                    MapPitchToggle()
+                    MapScaleView()
+                }
+                .onMapCameraChange(frequency: .onEnd) { context in
+                    coordinator.updateMapCenter(from: context.region.center)
+                }
+            }
+            .overlay {
+                CenterReticleView(isLockedHere: isTargetAtLockedSpot)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    DongleStatusPill(
+                        connectionState: coordinator.bleManager.state,
+                        isAccessoryVerified: coordinator.isAccessoryVerified
+                    ) {
+                        coordinator.showDiagnosticsSheet = true
+                    }
+                    .fixedSize()
+                    .matchedTransitionSource(id: "dongle-status", in: zoomNamespace)
+                }
+                .sharedBackgroundVisibility(.hidden)
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Map Style", selection: $coordinator.mapStyleChoice) {
+                            ForEach(MapStyleChoice.allCases) { choice in
+                                Label(choice.rawValue, systemImage: choice.systemImage)
+                                    .tag(choice)
+                            }
+                        }
+                    } label: {
+                        Label("Map Style", systemImage: coordinator.mapStyleChoice.systemImage)
+                    }
+                }
+
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+
+                ToolbarItem(placement: .topBarPinnedTrailing) {
+                    Button {
+                        coordinator.bleManager.startScanning()
+                    } label: {
+                        Label("Rescan Dongle", systemImage: "arrow.clockwise")
+                    }
+                }
+            }
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        }
+        .sheet(isPresented: isPersistentSheetPresented) {
+            LocationControlSheet(
+                coordinator: coordinator,
+                selectedDetent: $sheetDetent
+            )
+            .presentationDetents([.height(156), .medium, .large], selection: $sheetDetent)
+            .presentationDragIndicator(.visible)
+            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            .interactiveDismissDisabled()
+        }
+        .sheet(isPresented: $coordinator.showDiagnosticsSheet) {
+            DiagnosticsSheet(coordinator: coordinator)
+                .navigationTransition(.zoom(sourceID: "dongle-status", in: zoomNamespace))
+        }
+    }
+}

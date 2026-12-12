@@ -1,0 +1,154 @@
+import Foundation
+import Testing
+@testable import GTPlusCore
+
+@Suite("GTPlusProtocol Hardware Byte Vectors")
+struct GTPlusProtocolTests {
+    // MARK: - Uplink Hardware Vectors (`Accessory-EE0B`)
+
+    @Test("Open memory mode frame (0xE1) matches hardware capture")
+    func openMemoryFrame() {
+        let frame = GTPlusProtocol.buildOpenMemoryFrame()
+        #expect(GTPlusProtocol.hexString(for: frame) == "ff 55 04 e1 01 3a")
+    }
+
+    @Test("Beijing Tiananmen Square 0xBC location frame matches hardware capture")
+    func beijingLocationFrame() {
+        let frame = GTPlusProtocol.buildLocationFrame(
+            wgs84Latitude: 39.908722,
+            wgs84Longitude: 116.397499
+        )
+        #expect(frame.count == 41)
+        #expect(
+            GTPlusProtocol.hexString(for: frame)
+                == "ff 55 27 bc 00 01 24 57 47 53 3a 33 39 35 34 2e 35 32 33 33 32 30 2c 4e 2c 31 31 36 32 33 2e 38 34 39 39 34 30 2c 45 2a 67"
+        )
+    }
+
+    @Test("Apple Park Cupertino 0xBC location frame matches hardware capture")
+    func appleParkLocationFrame() {
+        let frame = GTPlusProtocol.buildLocationFrame(
+            wgs84Latitude: 37.334606,
+            wgs84Longitude: -122.009102
+        )
+        #expect(frame.count == 41)
+        #expect(
+            GTPlusProtocol.hexString(for: frame)
+                == "ff 55 27 bc 00 01 24 57 47 53 3a 33 37 32 30 2e 30 37 36 33 36 30 2c 4e 2c 31 32 32 30 30 2e 35 34 36 31 32 30 2c 57 2a 5f"
+        )
+    }
+
+    @Test("Altitude frames (0xBE) for 45.0m and 72.0m match hardware captures")
+    func altitudeFrames() {
+        let beijingAlt = GTPlusProtocol.buildAltitudeFrame(meters: 45.0)
+        #expect(GTPlusProtocol.hexString(for: beijingAlt) == "ff 55 07 be 34 35 2e 30 e0")
+
+        let appleParkAlt = GTPlusProtocol.buildAltitudeFrame(meters: 72.0)
+        #expect(GTPlusProtocol.hexString(for: appleParkAlt) == "ff 55 07 be 37 32 2e 30 e0")
+    }
+
+    @Test("UTC auth frame (0xA0) encodes packed BCD and 7x 0xFF padding")
+    func utcAuthFrame() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let date = calendar.date(from: DateComponents(
+            year: 2026, month: 12, day: 12,
+            hour: 19, minute: 55, second: 56,
+            nanosecond: 795_000_000
+        ))!
+        let frame = GTPlusProtocol.buildUTCAuthFrame(date: date)
+        #expect(frame.count == 19)
+        #expect(
+            GTPlusProtocol.hexString(for: frame)
+                == "ff 55 11 a0 19 55 56 79 12 12 26 ff ff ff ff ff ff ff 85"
+        )
+    }
+
+    @Test("Auth response frame (0xAA) matches captured vector")
+    func authResponseFrame() {
+        let rand: [UInt8] = [0x61, 0xAF, 0x5F, 0xE7, 0x48, 0x1B, 0x89, 0x55, 0x7B, 0xC9]
+        let frame = GTPlusProtocol.buildAuthResponseFrame(randomBytes: rand)
+        #expect(frame.count == 16)
+        #expect(
+            GTPlusProtocol.hexString(for: frame)
+                == "ff 55 0e aa 00 61 af 5f e7 48 1b 89 55 7b c9 e7"
+        )
+    }
+
+    @Test("Degree-minute formatting preserves leading zeros and handles 60-minute carry")
+    func degreeMinuteRoundingAndPadding() {
+        // 37.0001° -> 37° 00.006000', -0.0001° -> 000° 00.006000'
+        let padded = GTPlusProtocol.formatWGSString(latitude: 3.0001, longitude: -0.0001)
+        #expect(padded == "$WGS:0300.006000,N,00000.006000,W*")
+
+        // Near 60.000000 minutes rounds up into next whole degree
+        let carry = GTPlusProtocol.formatWGSString(latitude: 37.999999999, longitude: 122.999999999)
+        #expect(carry == "$WGS:3800.000000,N,12300.000000,E*")
+    }
+
+    // MARK: - Downlink Parsing
+
+    @Test("Parses hardware-captured downlink frames")
+    func parseDownlinkEvents() {
+        #expect(
+            GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x04, 0xD5, 0x02, 0x2F]))
+                == .ready(statusByte: 0x02)
+        )
+        #expect(
+            GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x04, 0xE2, 0x01, 0x3B]))
+                == .memoryAck(statusByte: 0x01)
+        )
+        #expect(
+            GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x05, 0xBD, 0x00, 0x00, 0x16]))
+                == .locationAck(success: true, statusByte: 0x00)
+        )
+        #expect(
+            GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x05, 0xBD, 0x00, 0x01, 0x17]))
+                == .locationAck(success: false, statusByte: 0x01)
+        )
+        #expect(
+            GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x04, 0xBF, 0x00, 0x17]))
+                == .altitudeAck(success: true, statusByte: 0x00)
+        )
+        #expect(
+            GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x04, 0xCF, 0x04, 0x2B]))
+                == .error(.checksumVerificationFailed, rawCode: 0x04)
+        )
+        #expect(
+            GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x04, 0xCF, 0x01, 0x28]))
+                == .error(.unsupportedPhone, rawCode: 0x01)
+        )
+        #expect(
+            GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x04, 0xCF, 0x99, 0xC0]))
+                == .error(.unknown, rawCode: 0x99)
+        )
+        #expect(GTPlusProtocol.parseDownlink(Data([0x00, 0x55, 0x04, 0xD5, 0x02, 0x2F])) == nil)
+        #expect(GTPlusProtocol.parseDownlink(Data([0xFF, 0x55, 0x02])) == nil)
+    }
+
+    // MARK: - Coordinate Transform
+
+    @Test("GCJ-02 <-> WGS-84 converts inside China and passes through outside China")
+    func coordinateTransformBehavior() {
+        let applePark = GeoCoordinate(latitude: 37.334606, longitude: -122.009102)
+        #expect(!CoordinateTransform.isInChina(applePark))
+        #expect(CoordinateTransform.gcj02ToWgs84(applePark) == applePark)
+        #expect(CoordinateTransform.wgs84ToGcj02(applePark) == applePark)
+
+        let beijingWgs = GeoCoordinate(latitude: 39.908722, longitude: 116.397499)
+        #expect(CoordinateTransform.isInChina(beijingWgs))
+        let beijingGcj = CoordinateTransform.wgs84ToGcj02(beijingWgs)
+        #expect(beijingGcj != beijingWgs)
+        let roundTrip = CoordinateTransform.gcj02ToWgs84(beijingGcj)
+        #expect(abs(roundTrip.latitude - beijingWgs.latitude) < 1e-4)
+        #expect(abs(roundTrip.longitude - beijingWgs.longitude) < 1e-4)
+    }
+
+    @Test("Matches GTPlus and MapTx peripheral name prefixes")
+    func peripheralPrefixMatching() {
+        #expect(GTPlusProtocol.matchesPeripheralName("Accessory-EE0B"))
+        #expect(GTPlusProtocol.matchesPeripheralName("MapTx-001"))
+        #expect(!GTPlusProtocol.matchesPeripheralName("AirPods Pro"))
+        #expect(!GTPlusProtocol.matchesPeripheralName(nil))
+    }
+}
