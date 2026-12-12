@@ -18,7 +18,7 @@ struct DiagnosticsView: View {
             coreLocationSection
             packetLogSection
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
         .navigationTitle("Dongle & Diagnostics")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -37,8 +37,17 @@ struct DiagnosticsView: View {
         }
     }
 
+    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .textCase(nil)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
+    }
+
     private var connectionSection: some View {
-        Section("BLE (FFF0)") {
+        Section {
             switch coordinator.bleManager.state {
             case .bluetoothUnavailable(let reason):
                 ContentUnavailableView {
@@ -51,11 +60,14 @@ struct DiagnosticsView: View {
                     }
                     .buttonStyle(.glass)
                 }
+                .padding(.vertical, 8)
             default:
                 LabeledContent("Status", value: statusDescription)
+                    .padding(.vertical, 4)
                 if let rssi = coordinator.bleManager.lastRSSI {
                     LabeledContent("Signal (RSSI)", value: "\(rssi) dBm")
                         .font(.subheadline.monospacedDigit())
+                        .padding(.vertical, 4)
                 }
                 if coordinator.bleManager.trustedPeripheralID != nil {
                     LabeledContent("Pinned Dongle") {
@@ -66,11 +78,13 @@ struct DiagnosticsView: View {
                         .buttonStyle(.glass)
                         .controlSize(.small)
                     }
+                    .padding(.vertical, 4)
                 }
                 if let error = coordinator.bleManager.lastDongleError {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.orange)
+                        .padding(.vertical, 4)
                 }
 
                 HStack(spacing: 12) {
@@ -86,18 +100,21 @@ struct DiagnosticsView: View {
                         .buttonStyle(.glass)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 6)
             }
+        } header: {
+            sectionHeader("BLE (FFF0)")
         }
+        .listSectionSeparator(.hidden)
     }
 
     @ViewBuilder
     private var discoveredDonglesSection: some View {
         let dongles = coordinator.bleManager.discoveredDongles
         if !dongles.isEmpty {
-            Section("Discovered Dongles") {
+            Section {
                 ForEach(dongles) { dongle in
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(dongle.name)
@@ -127,35 +144,43 @@ struct DiagnosticsView: View {
                         .buttonStyle(.glass)
                         .controlSize(.small)
                     }
+                    .padding(.vertical, 4)
                 }
+            } header: {
+                sectionHeader("Discovered Dongles")
             }
+            .listSectionSeparator(.hidden)
         }
     }
 
     private var handshakeSection: some View {
         let h = coordinator.bleManager.handshake
-        return Section("Handshake") {
+        return Section {
             stepRow("FFF1 Notify", done: h.subscribedNotify)
             stepRow("0xA0 UTC Sync", done: h.utcAuthSent)
             stepRow("0xA1 / 0xAA Auth", done: h.challengeHandled)
             stepRow("0xD5 Ready", done: h.readyReceived)
             stepRow("0xE1 Memory Mode", done: h.openMemorySent)
             stepRow("0xE2 ACK", done: h.memoryAckReceived)
+        } header: {
+            sectionHeader("Handshake")
         }
+        .listSectionSeparator(.hidden)
     }
 
     private func stepRow(_ title: LocalizedStringKey, done: Bool) -> some View {
-        HStack {
+        HStack(spacing: 10) {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(done ? Color.green : Color.secondary)
             Text(title)
                 .font(.subheadline)
         }
+        .padding(.vertical, 3)
     }
 
     private var coreLocationSection: some View {
         let loc = coordinator.locationMonitor
-        return Section("CoreLocation") {
+        return Section {
             if loc.authorizationStatus == .denied || loc.authorizationStatus == .restricted {
                 HStack {
                     Label("Location Permission Denied", systemImage: "location.slash")
@@ -169,28 +194,37 @@ struct DiagnosticsView: View {
                     .buttonStyle(.glass)
                     .controlSize(.small)
                 }
+                .padding(.vertical, 4)
             } else {
                 LabeledContent("isProducedByAccessory") {
                     Text(loc.isProducedByAccessory ? String(localized: "Yes (Hardware GPS)") : String(localized: "No"))
                         .font(.subheadline.monospaced())
                         .foregroundStyle(loc.isProducedByAccessory ? .green : .secondary)
                 }
+                .padding(.vertical, 4)
+
                 if let coord = loc.currentCoordinate {
                     LabeledContent("Reported WGS-84", value: coord.formattedDecimal)
                         .font(.footnote.monospacedDigit())
+                        .padding(.vertical, 4)
                 }
                 if let alt = loc.altitudeMeters {
                     LabeledContent("Reported Altitude", value: String(format: "%.1f m", alt))
                         .font(.footnote.monospacedDigit())
+                        .padding(.vertical, 4)
                 }
                 if let locked = coordinator.lockedWGS84,
                    let delta = loc.distanceMeters(to: locked) {
                     LabeledContent("Offset from Target", value: String(format: "%.1f m", delta))
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(delta < 25 ? .green : .orange)
+                        .padding(.vertical, 4)
                 }
             }
+        } header: {
+            sectionHeader("CoreLocation")
         }
+        .listSectionSeparator(.hidden)
     }
 
     private var packetLogSection: some View {
@@ -199,6 +233,7 @@ struct DiagnosticsView: View {
                 Text("No BLE traffic")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
             } else {
                 ForEach(coordinator.bleManager.packetLog.reversed()) { entry in
                     VStack(alignment: .leading, spacing: 4) {
@@ -227,27 +262,33 @@ struct DiagnosticsView: View {
                                 .textSelection(.enabled)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 4)
                 }
             }
         } header: {
             HStack {
                 Text("Hex Log (\(coordinator.bleManager.packetLog.count))")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .textCase(nil)
                 Spacer()
                 if !coordinator.bleManager.packetLog.isEmpty {
                     Button(copiedLogs ? String(localized: "Copied") : String(localized: "Copy")) {
                         ClipboardHelper.copyLocal(coordinator.bleManager.exportLogText())
                         copyLogTriggerID += 1
                     }
-                    .font(.caption)
+                    .font(.caption.weight(.semibold))
 
                     Button("Clear", role: .destructive) {
                         coordinator.bleManager.clearLogs()
                     }
-                    .font(.caption)
+                    .font(.caption.weight(.semibold))
                 }
             }
+            .padding(.top, 10)
+            .padding(.bottom, 2)
         }
+        .listSectionSeparator(.hidden)
     }
 
     private var statusDescription: String {
