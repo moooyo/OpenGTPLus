@@ -92,7 +92,7 @@ struct DiagnosticsSheet: View {
         } header: {
             Text("BLE Control Plane (FFF0)")
         } footer: {
-            Text("By dongle firmware design, FFF0 BLE communication is unencrypted. Unplug the USB-C dongle when not in use.")
+            Text("Unplug the USB-C dongle to restore native iOS GPS (no software reset opcode exists). By dongle firmware design, FFF0 BLE communication is unencrypted.")
         }
     }
 

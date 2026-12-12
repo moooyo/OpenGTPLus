@@ -37,4 +37,27 @@ struct AppCoordinatorTests {
         #expect(abs(coordinator.targetWGS84.longitude - beijingWGS.longitude) < 1e-4)
         #expect(coordinator.targetAltitudeMeters == 50.0)
     }
+
+    @Test("Does not offset Hong Kong coordinates and respects manual datum overrides")
+    func crossBorderRegionsAndManualOverride() {
+        let coordinator = AppCoordinator()
+
+        let hongKong = GeoCoordinate(latitude: 22.2819, longitude: 114.1589)
+        coordinator.focus(onMapDisplayCoordinate: hongKong, label: "Central, HK")
+        #expect(!coordinator.isChinaDatumConversionActive)
+        #expect(coordinator.targetWGS84 == hongKong)
+        #expect(coordinator.selectedPlaceLabel == "Central, HK")
+
+        // Manual override forces GCJ-02 -> WGS-84 when needed
+        coordinator.datumMode = .forceGCJ02
+        #expect(coordinator.isChinaDatumConversionActive)
+        #expect(coordinator.targetWGS84 != hongKong)
+
+        // Manual WGS-84 disables shift even in Beijing
+        coordinator.datumMode = .forceWGS84
+        let beijing = GeoCoordinate(latitude: 39.908722, longitude: 116.397499)
+        coordinator.focus(onMapDisplayCoordinate: beijing)
+        #expect(!coordinator.isChinaDatumConversionActive)
+        #expect(coordinator.targetWGS84 == beijing)
+    }
 }

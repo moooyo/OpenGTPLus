@@ -53,39 +53,55 @@ public enum MapStyleChoice: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public enum ActiveModal: String, Identifiable, Sendable {
+    case diagnostics
+    case placeSearch
+    case favorites
+    case coordinateInput
+
+    public var id: String { rawValue }
+}
+
 @Observable
 @MainActor
 public final class AppCoordinator {
     public let bleManager = DongleBLEManager()
     public let locationMonitor = LiveLocationMonitor()
     public let favoritesStore = FavoritesStore()
+    public let placeSearchService = PlaceSearchService()
 
-    /// MapKit display center (GCJ-02 in mainland China, WGS-84 outside China).
+    /// MapKit display center (GCJ-02 in Mainland China, WGS-84 outside Mainland China).
     public var mapCenterDisplayCoordinate: GeoCoordinate
     public var mapCameraPosition: MapCameraPosition
+    public var currentMapRegion: MKCoordinateRegion
     public var mapStyleChoice: MapStyleChoice = .standard
+    public var datumMode: CoordinateDatumMode = .auto
+
+    /// Optional human-readable label for a recently searched or tapped spot (cleared when panning away).
+    public var selectedPlaceLabel: String?
 
     public var targetAltitudeMeters: Double = 45.0
     public var sendAltitudeWithLocation = true
-    public var favoritesSearchText = ""
+    public var searchQuery = ""
 
-    public var showDiagnosticsSheet = false
-    public var showCoordinateInputSheet = false
-    public var showRestoreGuide = false
+    /// Single modal coordinator eliminates simultaneous sheet conflicts.
+    public var activeModal: ActiveModal?
+
+    private var lastProgrammaticDisplayCenter: GeoCoordinate?
 
     public init() {
         let initialWGS = GeoCoordinate(latitude: 37.334606, longitude: -122.009102)
         let initialDisplay = CoordinateTransform.wgs84ToGcj02(initialWGS)
-        self.mapCenterDisplayCoordinate = initialDisplay
-        self.mapCameraPosition = .region(
-            MKCoordinateRegion(
-                center: CLLocationCoordinate2D(
-                    latitude: initialDisplay.latitude,
-                    longitude: initialDisplay.longitude
-                ),
-                span: MKCoordinateSpan(latitudeDelta: 0.015, longitudeDelta: 0.015)
-            )
+        let region = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(
+                latitude: initialDisplay.latitude,
+                longitude: initialDisplay.longitude
+            ),
+            span: MKCoordinateSpan(latitudeDelta: 0.015, longitudeDelta: 0.015)
         )
+        self.mapCenterDisplayCoordinate = initialDisplay
+        self.currentMapRegion = region
+        self.mapCameraPosition = .region(region)
     }
 
     public func startServices() {
@@ -93,14 +109,14 @@ public final class AppCoordinator {
         locationMonitor.start()
     }
 
-    /// True when the selected map point falls inside mainland China and requires GCJ-02 -> WGS-84 conversion.
+    /// True when the active datum strategy converts MapKit display coordinates from GCJ-02 to WGS-84.
     public var isChinaDatumConversionActive: Bool {
-        CoordinateTransform.isInChina(mapCenterDisplayCoordinate)
+        CoordinateTransform.shouldApplyGCJ02(for: mapCenterDisplayCoordinate, mode: datumMode)
     }
 
     /// WGS-84 coordinate that will be sent over `0xBC` to the dongle.
     public var targetWGS84: GeoCoordinate {
-        CoordinateTransform.gcj02ToWgs84(mapCenterDisplayCoordinate)
+        CoordinateTransform.gcj02ToWgs84(mapCenterDisplayCoordinate, mode: datumMode)
     }
 
     public var lockedWGS84: GeoCoordinate? {
@@ -111,46 +127,66 @@ public final class AppCoordinator {
     }
 
     public var lockedDisplayCoordinate: GeoCoordinate? {
-        lockedWGS84.map(CoordinateTransform.wgs84ToGcj02)
+        lockedWGS84.map { CoordinateTransform.wgs84ToGcj02($0, mode: datumMode) }
     }
 
     public var isAccessoryVerified: Bool {
         locationMonitor.isProducedByAccessory
     }
 
-    public func updateMapCenter(from coordinate: CLLocationCoordinate2D) {
-        let next = GeoCoordinate(latitude: coordinate.latitude, longitude: coordinate.longitude)
+    public func updateMapCamera(from region: MKCoordinateRegion) {
+        currentMapRegion = region
+        let next = GeoCoordinate(latitude: region.center.latitude, longitude: region.center.longitude)
         guard next.isValid else { return }
         mapCenterDisplayCoordinate = next
+
+        if let anchored = lastProgrammaticDisplayCenter,
+           CoordinateTransform.distanceMeters(from: anchored, to: next) > 80.0 {
+            selectedPlaceLabel = nil
+            lastProgrammaticDisplayCenter = nil
+        }
     }
 
-    public func focus(onWGS84 coordinate: GeoCoordinate, altitudeMeters: Double? = nil) {
+    public func focus(onWGS84 coordinate: GeoCoordinate, altitudeMeters: Double? = nil, label: String? = nil) {
         guard coordinate.isValid else { return }
+        let display = CoordinateTransform.wgs84ToGcj02(coordinate, mode: datumMode)
+        focus(onMapDisplayCoordinate: display, altitudeMeters: altitudeMeters, label: label)
+    }
+
+    /// Focuses directly on a coordinate already in MapKit's display datum (e.g., from `MKLocalSearch`).
+    public func focus(
+        onMapDisplayCoordinate display: GeoCoordinate,
+        altitudeMeters: Double? = nil,
+        label: String? = nil
+    ) {
+        guard display.isValid else { return }
         if let altitudeMeters, let safeAlt = GTPlusProtocol.sanitizeAltitude(altitudeMeters) {
             targetAltitudeMeters = max(-50.0, min(3000.0, safeAlt))
         }
-        let display = CoordinateTransform.wgs84ToGcj02(coordinate)
         mapCenterDisplayCoordinate = display
+        selectedPlaceLabel = label
+        lastProgrammaticDisplayCenter = label != nil ? display : nil
+
+        let region = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: display.latitude, longitude: display.longitude),
+            span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)
+        )
+        currentMapRegion = region
         withAnimation(.smooth) {
-            mapCameraPosition = .region(
-                MKCoordinateRegion(
-                    center: CLLocationCoordinate2D(latitude: display.latitude, longitude: display.longitude),
-                    span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-                )
-            )
+            mapCameraPosition = .region(region)
         }
     }
 
     public func focus(onInput coordinate: GeoCoordinate, datum: CoordinateDatum, altitudeMeters: Double? = nil) {
         let wgs84: GeoCoordinate = switch datum {
         case .wgs84: coordinate
-        case .gcj02: CoordinateTransform.gcj02ToWgs84(coordinate)
+        case .gcj02: CoordinateTransform.gcj02ToWgs84(coordinate, mode: .forceGCJ02)
         }
         focus(onWGS84: wgs84, altitudeMeters: altitudeMeters)
     }
 
     public func focus(onFavorite spot: SavedLocation) {
-        focus(onWGS84: spot.wgs84, altitudeMeters: spot.altitudeMeters)
+        focus(onWGS84: spot.wgs84, altitudeMeters: spot.altitudeMeters, label: spot.name)
     }
 
     public func lockTargetLocation() {

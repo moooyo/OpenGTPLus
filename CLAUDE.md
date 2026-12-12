@@ -41,21 +41,25 @@ OpenGTPlus/
     │   └── BLEPacketLogEntry.swift         # Bounded ring buffer for raw TX/RX hex frames
     ├── Location/
     │   └── LiveLocationMonitor.swift       # @Observable @MainActor CLLocationManager + accessory check
+    ├── Search/
+    │   └── PlaceSearchService.swift        # Native Apple Maps MKLocalSearch with offline-only toggle
     ├── Storage/
-    │   └── FavoritesStore.swift            # Offline JSON persistence + built-in test presets
+    │   └── FavoritesStore.swift            # Local JSON persistence (iCloud-excluded) + built-in presets
     └── Features/
         ├── Map/
-        │   ├── MapWorkspaceView.swift      # Full-bleed native SwiftUI Map + MapReader + mapControls
+        │   ├── MapWorkspaceView.swift      # Full-bleed native SwiftUI Map + mapControls + zoom modals
         │   ├── CenterReticleView.swift     # Lightweight center crosshair over map canvas
         │   └── DongleStatusPill.swift      # GlassEffectContainer morphing status capsule
         ├── Controls/
-        │   ├── LocationControlSheet.swift  # Persistent 3-detent Liquid Glass control sheet
-        │   ├── AltitudeControlView.swift   # Altitude slider, presets, and 0xBE trigger
+        │   ├── FloatingMapDock.swift       # Pure floating Liquid Glass target island, morphing altitude & search bar
         │   └── CoordinateInputSheet.swift  # Offline coordinate entry & GCJ-02/WGS-84 datum toggle
+        ├── Search/
+        │   └── PlaceSearchSheet.swift      # Zoom-transitioned Apple Maps place search + offline coord/favorite fallback
         ├── Favorites/
+        │   ├── FavoritesSheet.swift        # Zoom-transitioned saved spots & presets sheet
         │   └── FavoritesListView.swift     # Offline .searchable + iOS 27 .reorderable() saved spots
         └── Diagnostics/
-            └── DiagnosticsSheet.swift      # Zoom-transitioned BLE handshake, CoreLocation & hex log
+            └── DiagnosticsSheet.swift      # Zoom-transitioned BLE handshake, pinned dongles, CoreLocation & hex log
 ```
 
 ### Liquid Glass UI & Native iOS 27 Architecture
@@ -74,32 +78,34 @@ flowchart LR
         MapControls["Native .mapControls<br/>Compass · UserLocation · Pitch · Scale"]
     end
 
-    subgraph BottomSheet["Persistent Liquid Glass Control Sheet (3 Detents)"]
-        Compact["Compact (~132pt)<br/>Target Coords · Altitude · Primary Lock CTA (.glassProminent)"]
-        Medium["Medium (~45%)<br/>Quick Jump Chips · Altitude Slider & Presets · Target Datum & Wire Preview"]
-        Large["Large (100%)<br/>Full-Height Offline .searchable (Favorites / Presets / Coord Parse) + .reorderable()"]
+    subgraph BottomDock["Floating Liquid Glass Dock (GlassEffectContainer — No Opaque Sheet)"]
+        AltPanel["Morphing Altitude Panel (tapped from ⛰ 45m pill)<br/>Slider · 0/45/72/200/500m Presets · 0xBE Send"]
+        TargetIsland["Floating Target Island<br/>Live WGS-84 · Datum Override Menu · ⛰ Altitude Pill · ☆ · Lock CTA (.glassProminent)"]
+        SearchBar["Bottom Search Capsule + ★ Favorites Circle<br/>Zoom-transition sources"]
     end
 
-    subgraph ZoomSheets["Zoom-Transitioned Native Sheets (.navigationTransition .zoom)"]
-        Diagnostics["DiagnosticsSheet<br/>Handshake Steps · isProducedByAccessory · TX/RX Hex Log"]
-        Restore["Restore Real GPS Guide<br/>Prompt to Unplug USB-C Dongle + Auto-Reset on Disconnect"]
+    subgraph ZoomSheets["Zoom-Transitioned Native Sheets (.sheet item: + .navigationTransition .zoom)"]
+        Diagnostics["DiagnosticsSheet<br/>Pinned Dongles · Handshake Steps · isProducedByAccessory · Hex Log"]
+        SearchSheet["PlaceSearchSheet<br/>Apple Maps MKLocalSearch + Offline Favorites / Coord Parse + Offline Toggle"]
+        FavSheet["FavoritesSheet<br/>Saved Spots (.reorderable) · Hardware Presets · Coordinate Entry"]
     end
 
     Canvas --> TopChrome
-    Canvas --> BottomSheet
+    Canvas --> BottomDock
     StatusPill -->|matchedTransitionSource| Diagnostics
-    Compact -->|Restore action when locked| Restore
+    SearchBar -->|matchedTransitionSource| SearchSheet
+    SearchBar -->|matchedTransitionSource| FavSheet
 ```
 
 #### Native Control Mapping (iOS 27.0+)
 
-- **Map Canvas:** Native SwiftUI `Map` (never a `UIViewRepresentable` `MKMapView` wrapper) with `MapReader`, `.onMapCameraChange`, and `.mapControls` (`MapUserLocationButton`, `MapCompass`, `MapPitchToggle`, `MapScaleView`) so system map controls adopt Liquid Glass and safe-area margins automatically.
+- **Map Canvas:** Full-bleed native SwiftUI `Map` extending behind both the top bar and the bottom floating dock, with `.onMapCameraChange(frequency: .continuous)` and `.mapControls` (`MapUserLocationButton`, `MapCompass`, `MapPitchToggle`, `MapScaleView`).
 - **Morphing Status Capsule:** `GlassEffectContainer` wrapping `.glassEffect(.regular.interactive(), in: .capsule)` with `.glassEffectID` transitions across scanning, handshake, connected (`Accessory-EE0B`), and accessory-verified (`isProducedByAccessory == true`) states.
 - **Top Toolbar:** `NavigationStack` with `.toolbar` using `.topBarPinnedTrailing` (iOS 27) and `ToolbarSpacer(.fixed)` for map style switching (standard / imagery / hybrid) and reconnect triggers.
-- **Persistent Control Sheet:** `.sheet` with `.interactiveDismissDisabled()`, `.presentationDetents([.height(132), .medium, .large])`, and `.presentationBackgroundInteraction(.enabled(upThrough: .medium))`, letting iOS render a floating Liquid Glass sheet while keeping the map draggable at compact and medium heights.
-- **Visual Hierarchy & Geometry:** Reserve `.buttonStyle(.glassProminent)` with semantic `.tint` solely for the primary **Lock Location** CTA; use `.buttonStyle(.glass)` for secondary controls. Align nested container geometry with `ConcentricRectangle` and preserve default `.scrollEdgeEffectStyle(.soft, for: .top)` on scrolling lists.
-- **Offline Favorites & Search:** Native `.searchable` inside the sheet filters saved spots, built-in hardware verification presets (Tiananmen Square, Apple Park), and parses pasted decimal/DMS coordinates locally — never calling `MKLocalSearch`. Saved spots use iOS 27 `.reorderable()` and native `.swipeActions`.
-- **Zoom Transitions & Empty/Error States:** `DongleStatusPill` acts as `.matchedTransitionSource` opening `DiagnosticsSheet` via `.navigationTransition(.zoom(sourceID:in:))`. Bluetooth off, permission denied, auth timeout, and empty lists use native `ContentUnavailableView` and `confirmationDialog`/`alert`.
+- **Floating Liquid Glass Bottom Dock:** Anchored via `.safeAreaInset(edge: .bottom)` inside a single `GlassEffectContainer` (no persistent opaque `.sheet` drawer). Includes an always-visible `⛰ 45m` altitude pill that morphs an inline floating altitude slider/preset panel directly over the map, a compact target island (with Auto / Force GCJ-02 / Force WGS-84 datum menu and the sole `.buttonStyle(.glassProminent)` Lock Location CTA), and a bottom Liquid Glass search capsule + circular Favorites button.
+- **Place Search & Offline Fallback:** Native Apple Maps `MKLocalSearchCompleter` / `MKLocalSearch` (no third-party servers) with an explicit `Offline-Only Search` toggle; saved favorites, built-in hardware presets, and decimal/DMS coordinate parsing always work 100% offline.
+- **No Fake Software Reset:** Because hardware has no reset opcode, no reset button appears in the main workspace; diagnostics clearly informs users to unplug the USB-C dongle.
+- **Zoom Transitions & Empty/Error States:** Top status pill, bottom search capsule, and favorites circle act as `.matchedTransitionSource` opening their sheets via a single `.sheet(item:)` with `.navigationTransition(.zoom(sourceID:in:))`.
 
 ## CoreBluetooth State Machine
 
@@ -120,7 +126,7 @@ flowchart LR
 ## Critical Constraints & Gotchas
 
 - **Deployment target & concurrency:** Target **iOS 27.0+** and **Swift 6** directly (no legacy iOS compatibility shims). Use `@Observable` + `@MainActor` for app/BLE/location/storage managers and keep all `GTPlusCore` types `Sendable`.
-- **Zero networking (including search):** Never add analytics, cloud checks, remote endpoints, or `MKLocalSearch`. Search must operate strictly offline over local favorites, built-in presets, and coordinate text parsing.
+- **No third-party servers or analytics:** Never add analytics, cloud checks, or custom remote endpoints. Apple's native `MapKit` / `MKLocalSearch` is used for map tiles and place autocomplete when online, with an explicit offline-only toggle so favorites, presets, coordinate parsing, and BLE locking work 100% offline.
 - **No MFi `ExternalAccessory` entitlement:** Only `NSBluetoothAlwaysUsageDescription` and `NSLocationWhenInUseUsageDescription` are needed in `Info.plist`.
 - **Liquid Glass discipline:** Never stack `.glassEffect()` views on top of other glass surfaces or overuse `.glassProminent`; rely on system controls and `GlassEffectContainer` so accessibility settings (Reduce Transparency, Increase Contrast, Reduce Motion) adapt automatically.
 - **Locale-safe formatting:** Never use `String(format: "%09.6f", locale: ...)` for degree-minute formatting — `NSString` localized formatting drops zero-padding on floats (`"122 0.546120"` instead of `"12200.546120"`). Keep integer-scaled formatting as implemented in `GTPlusProtocol.swift`.

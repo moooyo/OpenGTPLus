@@ -162,20 +162,58 @@ struct GTPlusProtocolTests {
 
     // MARK: - Coordinate Transform
 
-    @Test("GCJ-02 <-> WGS-84 converts inside China and passes through outside China")
+    @Test("GCJ-02 <-> WGS-84 converts Mainland China with sub-cm precision and excludes HK/Macau/Taiwan/Korea/Japan/SE Asia")
     func coordinateTransformBehavior() {
-        let applePark = GeoCoordinate(latitude: 37.334606, longitude: -122.009102)
-        #expect(!CoordinateTransform.isInChina(applePark))
-        #expect(CoordinateTransform.gcj02ToWgs84(applePark) == applePark)
-        #expect(CoordinateTransform.wgs84ToGcj02(applePark) == applePark)
+        // Mainland China cities (including Hainan & Shenzhen/Zhuhai border) must be inside China
+        let mainlandCities: [(String, GeoCoordinate)] = [
+            ("Beijing", GeoCoordinate(latitude: 39.908722, longitude: 116.397499)),
+            ("Shanghai", GeoCoordinate(latitude: 31.230416, longitude: 121.473701)),
+            ("Guangzhou", GeoCoordinate(latitude: 23.129110, longitude: 113.264385)),
+            ("Shenzhen Futian", GeoCoordinate(latitude: 22.543096, longitude: 114.057865)),
+            ("Zhuhai Xiangzhou", GeoCoordinate(latitude: 22.270715, longitude: 113.576726)),
+            ("Sanya Hainan", GeoCoordinate(latitude: 18.252847, longitude: 109.511909)),
+            ("Chengdu", GeoCoordinate(latitude: 30.572816, longitude: 104.066801)),
+            ("Harbin", GeoCoordinate(latitude: 45.803775, longitude: 126.534967)),
+            ("Urumqi", GeoCoordinate(latitude: 43.825592, longitude: 87.616848))
+        ]
 
-        let beijingWgs = GeoCoordinate(latitude: 39.908722, longitude: 116.397499)
-        #expect(CoordinateTransform.isInChina(beijingWgs))
-        let beijingGcj = CoordinateTransform.wgs84ToGcj02(beijingWgs)
-        #expect(beijingGcj != beijingWgs)
-        let roundTrip = CoordinateTransform.gcj02ToWgs84(beijingGcj)
-        #expect(abs(roundTrip.latitude - beijingWgs.latitude) < 1e-4)
-        #expect(abs(roundTrip.longitude - beijingWgs.longitude) < 1e-4)
+        for (city, wgs) in mainlandCities {
+            #expect(CoordinateTransform.isInChina(wgs), "\(city) should be in Mainland China")
+            let gcj = CoordinateTransform.wgs84ToGcj02(wgs)
+            #expect(gcj != wgs, "\(city) should apply GCJ-02 shift")
+            let roundTrip = CoordinateTransform.gcj02ToWgs84(gcj)
+            let errMeters = CoordinateTransform.distanceMeters(from: wgs, to: roundTrip)
+            #expect(errMeters < 0.05, "\(city) inverse error should be < 5cm (got \(errMeters)m)")
+        }
+
+        // Neighboring WGS-84 regions & overseas cities must NOT be shifted
+        let wgs84Cities: [(String, GeoCoordinate)] = [
+            ("Hong Kong Central", GeoCoordinate(latitude: 22.2819, longitude: 114.1589)),
+            ("Hong Kong Airport", GeoCoordinate(latitude: 22.3080, longitude: 113.9185)),
+            ("Macau", GeoCoordinate(latitude: 22.1987, longitude: 113.5439)),
+            ("Taipei 101", GeoCoordinate(latitude: 25.033964, longitude: 121.564468)),
+            ("Kaohsiung", GeoCoordinate(latitude: 22.6273, longitude: 120.3014)),
+            ("Seoul", GeoCoordinate(latitude: 37.5665, longitude: 126.9780)),
+            ("Osaka", GeoCoordinate(latitude: 34.6937, longitude: 135.5023)),
+            ("Fukuoka", GeoCoordinate(latitude: 33.5902, longitude: 130.4017)),
+            ("Tokyo Tower", GeoCoordinate(latitude: 35.658581, longitude: 139.745433)),
+            ("Bangkok", GeoCoordinate(latitude: 13.7563, longitude: 100.5018)),
+            ("Hanoi", GeoCoordinate(latitude: 21.0285, longitude: 105.8542)),
+            ("Apple Park", GeoCoordinate(latitude: 37.334606, longitude: -122.009102)),
+            ("London", GeoCoordinate(latitude: 51.5074, longitude: -0.1278))
+        ]
+
+        for (city, coord) in wgs84Cities {
+            #expect(!CoordinateTransform.isInChina(coord), "\(city) must NOT be treated as Mainland China GCJ-02")
+            #expect(CoordinateTransform.gcj02ToWgs84(coord) == coord)
+            #expect(CoordinateTransform.wgs84ToGcj02(coord) == coord)
+        }
+
+        // Explicit datum mode overrides
+        let hk = GeoCoordinate(latitude: 22.2819, longitude: 114.1589)
+        #expect(CoordinateTransform.gcj02ToWgs84(hk, mode: .forceGCJ02) != hk)
+        let bj = GeoCoordinate(latitude: 39.908722, longitude: 116.397499)
+        #expect(CoordinateTransform.gcj02ToWgs84(bj, mode: .forceWGS84) == bj)
     }
 
     @Test("Matches GTPlus and MapTx peripheral name prefixes")

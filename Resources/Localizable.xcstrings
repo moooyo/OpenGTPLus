@@ -81,6 +81,16 @@
         }
       }
     },
+    "Altitude %lld meters" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前海拔 %lld 米"
+          }
+        }
+      }
+    },
     "Altitude (0xBE)" : {
       "localizations" : {
         "zh-Hans" : {
@@ -91,12 +101,202 @@
         }
       }
     },
+    "Apple Maps Places" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 地图地点"
+          }
+        }
+      }
+    },
+    "Apple Maps Search" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 地图搜索"
+          }
+        }
+      }
+    },
     "Apple Park" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple Park"
+          }
+        }
+      }
+    },
+    "Auto (Mainland China GCJ-02)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动（中国大陆 GCJ-02）"
+          }
+        }
+      }
+    },
+    "Close altitude controls" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起海拔设置"
+          }
+        }
+      }
+    },
+    "Copies WGS-84 coordinates locally" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在本地复制 WGS-84 坐标"
+          }
+        }
+      }
+    },
+    "Datum Conversion" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "坐标系纠偏"
+          }
+        }
+      }
+    },
+    "Force GCJ-02 → WGS-84" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "强制 GCJ-02 → WGS-84"
+          }
+        }
+      }
+    },
+    "Force WGS-84 (No Shift)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "强制 WGS-84（不偏移）"
+          }
+        }
+      }
+    },
+    "Locating place…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在定位地点…"
+          }
+        }
+      }
+    },
+    "Manual GCJ-02" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手动 GCJ-02"
+          }
+        }
+      }
+    },
+    "Manual WGS-84" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手动 WGS-84"
+          }
+        }
+      }
+    },
+    "No matching place found" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到匹配地点"
+          }
+        }
+      }
+    },
+    "Offline-Only Search" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅使用离线搜索"
+          }
+        }
+      }
+    },
+    "Place search unavailable (offline or no results)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地点搜索暂不可用（可能已断网或无结果）"
+          }
+        }
+      }
+    },
+    "Search Location" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索地点"
+          }
+        }
+      }
+    },
+    "Search places, addresses, or lat, lon" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索地点、地址或经纬度"
+          }
+        }
+      }
+    },
+    "Toggles altitude slider and presets" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开或收起海拔滑块与快捷档位"
+          }
+        }
+      }
+    },
+    "Unplug the USB-C dongle to restore native iOS GPS (no software reset opcode exists). By dongle firmware design, FFF0 BLE communication is unencrypted." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "硬件无软件重置指令，拔出 USB-C 配件即可立即恢复真实定位。受固件协议限制，FFF0 蓝牙通道无加密，不使用时建议拔出。"
+          }
+        }
+      }
+    },
+    "When enabled, place autocomplete via Apple Maps is paused and search only matches saved spots and pasted coordinates." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启后将暂停 Apple 地图地点联想，仅在本地收藏、预设与粘贴的经纬度中检索。"
           }
         }
       }

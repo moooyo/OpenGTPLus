@@ -5,17 +5,7 @@ import SwiftUI
 
 struct MapWorkspaceView: View {
     @Bindable var coordinator: AppCoordinator
-
-    @ScaledMetric(relativeTo: .body) private var compactSheetHeight: CGFloat = 132
-    @State private var sheetDetent: PresentationDetent = .height(132)
-    @State private var showControlSheet = true
-    @State private var showDiagnosticsModal = false
-    @State private var pendingDiagnosticsOpen = false
     @Namespace private var zoomNamespace
-
-    private var compactDetent: PresentationDetent {
-        .height(max(132, min(220, compactSheetHeight)))
-    }
 
     private var isBluetoothUnavailable: Bool {
         if case .bluetoothUnavailable = coordinator.bleManager.state { return true }
@@ -34,7 +24,7 @@ struct MapWorkspaceView: View {
                     )) {
                         ZStack {
                             Circle()
-                                .fill(Color.green.opacity(0.2))
+                                .fill(Color.green.opacity(0.22))
                                 .frame(width: 34, height: 34)
                             Image(systemName: "mappin.circle.fill")
                                 .font(.title2)
@@ -45,7 +35,7 @@ struct MapWorkspaceView: View {
                 }
 
                 ForEach(coordinator.favoritesStore.favorites) { spot in
-                    let display = spot.mapDisplayCoordinate
+                    let display = CoordinateTransform.wgs84ToGcj02(spot.wgs84, mode: coordinator.datumMode)
                     Marker(
                         spot.name,
                         systemImage: "star.fill",
@@ -65,10 +55,16 @@ struct MapWorkspaceView: View {
                 MapScaleView()
             }
             .onMapCameraChange(frequency: .continuous) { context in
-                coordinator.updateMapCenter(from: context.region.center)
+                coordinator.updateMapCamera(from: context.region)
             }
             .overlay {
                 ReticleStatusOverlay(coordinator: coordinator)
+            }
+            .safeAreaInset(edge: .bottom) {
+                FloatingMapDock(
+                    coordinator: coordinator,
+                    zoomNamespace: zoomNamespace
+                )
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -76,7 +72,7 @@ struct MapWorkspaceView: View {
                         connectionState: coordinator.bleManager.state,
                         isAccessoryVerified: coordinator.isAccessoryVerified
                     ) {
-                        coordinator.showDiagnosticsSheet = true
+                        coordinator.activeModal = .diagnostics
                     }
                     .fixedSize()
                     .matchedTransitionSource(id: "dongle-status", in: zoomNamespace)
@@ -109,48 +105,21 @@ struct MapWorkspaceView: View {
             }
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         }
-        .onAppear {
-            sheetDetent = compactDetent
-        }
-        .onChange(of: compactSheetHeight) {
-            if sheetDetent != .medium && sheetDetent != .large {
-                sheetDetent = compactDetent
+        .sheet(item: $coordinator.activeModal) { modal in
+            switch modal {
+            case .diagnostics:
+                DiagnosticsSheet(coordinator: coordinator)
+                    .navigationTransition(.zoom(sourceID: "dongle-status", in: zoomNamespace))
+            case .placeSearch:
+                PlaceSearchSheet(coordinator: coordinator)
+                    .navigationTransition(.zoom(sourceID: "place-search", in: zoomNamespace))
+            case .favorites:
+                FavoritesSheet(coordinator: coordinator)
+                    .navigationTransition(.zoom(sourceID: "favorites-sheet", in: zoomNamespace))
+            case .coordinateInput:
+                CoordinateInputSheet(coordinator: coordinator)
+                    .presentationDetents([.medium, .large])
             }
-        }
-        .onChange(of: coordinator.showDiagnosticsSheet) { _, wantsDiagnostics in
-            if wantsDiagnostics {
-                if showControlSheet {
-                    pendingDiagnosticsOpen = true
-                    showControlSheet = false
-                } else {
-                    showDiagnosticsModal = true
-                }
-            } else {
-                showDiagnosticsModal = false
-            }
-        }
-        .sheet(isPresented: $showControlSheet, onDismiss: {
-            if pendingDiagnosticsOpen {
-                pendingDiagnosticsOpen = false
-                showDiagnosticsModal = true
-            }
-        }) {
-            LocationControlSheet(
-                coordinator: coordinator,
-                selectedDetent: $sheetDetent,
-                compactDetent: compactDetent
-            )
-            .presentationDetents([compactDetent, .medium, .large], selection: $sheetDetent)
-            .presentationDragIndicator(.visible)
-            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-            .interactiveDismissDisabled()
-        }
-        .sheet(isPresented: $showDiagnosticsModal, onDismiss: {
-            coordinator.showDiagnosticsSheet = false
-            showControlSheet = true
-        }) {
-            DiagnosticsSheet(coordinator: coordinator)
-                .navigationTransition(.zoom(sourceID: "dongle-status", in: zoomNamespace))
         }
     }
 }
