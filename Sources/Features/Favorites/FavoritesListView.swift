@@ -24,57 +24,7 @@ struct FavoritesListView: View {
             if !filteredFavorites.isEmpty {
                 Section {
                     ForEach(filteredFavorites) { spot in
-                        spotRow(spot)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    coordinator.favoritesStore.delete(id: spot.id)
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-
-                                Button {
-                                    beginEditing(spot)
-                                } label: {
-                                    Label("Edit", systemImage: "pencil")
-                                }
-                                .tint(.blue)
-                            }
-                            .contextMenu {
-                                Button {
-                                    coordinator.focus(onFavorite: spot)
-                                    onSelectLocation()
-                                } label: {
-                                    Label("Show on Map", systemImage: "map")
-                                }
-
-                                if coordinator.bleManager.state.isReady {
-                                    Button {
-                                        lockSpot(spot)
-                                    } label: {
-                                        Label("Lock Location", systemImage: "lock.fill")
-                                    }
-                                }
-
-                                Button {
-                                    beginEditing(spot)
-                                } label: {
-                                    Label("Edit", systemImage: "pencil")
-                                }
-
-                                Button {
-                                    ClipboardHelper.copyLocal(spot.wgs84.formattedDecimal)
-                                } label: {
-                                    Label("Copy Coordinates", systemImage: "doc.on.doc")
-                                }
-
-                                Divider()
-
-                                Button(role: .destructive) {
-                                    coordinator.favoritesStore.delete(id: spot.id)
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                            }
+                        interactiveSpotRow(spot, canEdit: true)
                     }
                     .onMove { source, destination in
                         coordinator.favoritesStore.moveOffsets(from: source, to: destination)
@@ -110,29 +60,7 @@ struct FavoritesListView: View {
             if !filteredPresets.isEmpty {
                 Section {
                     ForEach(filteredPresets) { preset in
-                        spotRow(preset)
-                            .contextMenu {
-                                Button {
-                                    coordinator.focus(onFavorite: preset)
-                                    onSelectLocation()
-                                } label: {
-                                    Label("Show on Map", systemImage: "map")
-                                }
-
-                                if coordinator.bleManager.state.isReady {
-                                    Button {
-                                        lockSpot(preset)
-                                    } label: {
-                                        Label("Lock Location", systemImage: "lock.fill")
-                                    }
-                                }
-
-                                Button {
-                                    ClipboardHelper.copyLocal(preset.wgs84.formattedDecimal)
-                                } label: {
-                                    Label("Copy Coordinates", systemImage: "doc.on.doc")
-                                }
-                            }
+                        interactiveSpotRow(preset, canEdit: false)
                     }
                 } header: {
                     sectionHeader("Presets")
@@ -145,6 +73,70 @@ struct FavoritesListView: View {
             editSpotSheet(spot)
                 .presentationDetents([.medium])
         }
+    }
+
+    private func interactiveSpotRow(_ spot: SavedLocation, canEdit: Bool) -> some View {
+        spotRowContent(spot)
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) {
+                    withAnimation {
+                        coordinator.favoritesStore.delete(id: spot.id)
+                    }
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+
+                if canEdit {
+                    Button {
+                        beginEditing(spot)
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                    .tint(.blue)
+                }
+            }
+            .contextMenu {
+                Button {
+                    coordinator.focus(onFavorite: spot)
+                    onSelectLocation()
+                } label: {
+                    Label("Show on Map", systemImage: "map")
+                }
+
+                if coordinator.bleManager.state.isReady {
+                    Button {
+                        lockSpot(spot)
+                    } label: {
+                        Label("Lock Location", systemImage: "lock.fill")
+                    }
+                }
+
+                if canEdit {
+                    Button {
+                        beginEditing(spot)
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                }
+
+                Button {
+                    ClipboardHelper.copyLocal(spot.wgs84.formattedDecimal)
+                } label: {
+                    Label("Copy Coordinates", systemImage: "doc.on.doc")
+                }
+
+                Divider()
+
+                Button(role: .destructive) {
+                    withAnimation {
+                        coordinator.favoritesStore.delete(id: spot.id)
+                    }
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            } preview: {
+                contextMenuPreviewCard(spot)
+            }
     }
 
     private func sectionHeader(_ title: LocalizedStringKey) -> some View {
@@ -161,40 +153,49 @@ struct FavoritesListView: View {
         return CoordinateTransform.distanceMeters(from: locked, to: spot.wgs84) < 15.0
     }
 
-    private func spotRow(_ spot: SavedLocation) -> some View {
+    private func spotRowContent(_ spot: SavedLocation) -> some View {
         let lockedHere = isLockedSpot(spot)
         return HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(badgeColor(for: spot, locked: lockedHere).opacity(0.14))
-                    .frame(width: 40, height: 40)
-                Image(systemName: lockedHere ? "checkmark" : (spot.isPreset ? "mappin" : "star.fill"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(badgeColor(for: spot, locked: lockedHere))
-            }
+            Button {
+                coordinator.focus(onFavorite: spot)
+                onSelectLocation()
+            } label: {
+                HStack(spacing: 14) {
+                    ZStack {
+                        Circle()
+                            .fill(badgeColor(for: spot, locked: lockedHere).opacity(0.14))
+                            .frame(width: 40, height: 40)
+                        Image(systemName: lockedHere ? "checkmark" : (spot.isPreset ? "mappin" : "star.fill"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(badgeColor(for: spot, locked: lockedHere))
+                    }
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(spot.name)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(spot.name)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
 
-                if !spot.note.isEmpty {
-                    Text(spot.note)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        if !spot.note.isEmpty {
+                            Text(spot.note)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        Text(shortCoordinate(spot.wgs84))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                    }
+                    .alignmentGuide(.listRowSeparatorLeading) { dimensions in
+                        dimensions[.leading]
+                    }
+
+                    Spacer(minLength: 4)
                 }
-
-                Text(shortCoordinate(spot.wgs84))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.tertiary)
+                .contentShape(Rectangle())
             }
-            .alignmentGuide(.listRowSeparatorLeading) { dimensions in
-                dimensions[.leading]
-            }
-
-            Spacer(minLength: 4)
+            .buttonStyle(.plain)
 
             if lockedHere {
                 Text("Locked")
@@ -215,11 +216,41 @@ struct FavoritesListView: View {
             }
         }
         .padding(.vertical, 8)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            coordinator.focus(onFavorite: spot)
-            onSelectLocation()
+    }
+
+    /// Clean opaque rounded card shown when long-pressing an item for `.contextMenu`.
+    private func contextMenuPreviewCard(_ spot: SavedLocation) -> some View {
+        let lockedHere = isLockedSpot(spot)
+        return HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(badgeColor(for: spot, locked: lockedHere).opacity(0.16))
+                    .frame(width: 44, height: 44)
+                Image(systemName: lockedHere ? "checkmark" : (spot.isPreset ? "mappin" : "star.fill"))
+                    .font(.headline)
+                    .foregroundStyle(badgeColor(for: spot, locked: lockedHere))
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(spot.name)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                if !spot.note.isEmpty {
+                    Text(spot.note)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Text("\(shortCoordinate(spot.wgs84)) · \(String(format: "%.0f m", spot.altitudeMeters))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 8)
         }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(minWidth: 280, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
     }
 
     private func badgeColor(for spot: SavedLocation, locked: Bool) -> Color {

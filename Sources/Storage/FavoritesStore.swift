@@ -45,11 +45,12 @@ public final class FavoritesStore {
     public static let maxFileSizeBytes = 2_000_000
 
     public private(set) var favorites: [SavedLocation] = []
+    public private(set) var dismissedPresetIDs: Set<UUID> = []
     public private(set) var loadError: String?
 
-    /// Built-in offline verification presets anchored to `Accessory-EE0B` captures.
-    /// Cached once with constant timestamps so continuous map camera updates do not invalidate SwiftUI diffing.
-    public let presets: [SavedLocation] = [
+    private let dismissedPresetsKey = "com.opengtplus.dismissedPresetIDs"
+
+    private let allPresets: [SavedLocation] = [
         SavedLocation(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
             name: String(localized: "Tiananmen Square"),
@@ -79,17 +80,28 @@ public final class FavoritesStore {
         )
     ]
 
+    /// Visible built-in presets (respects user deletions).
+    public var presets: [SavedLocation] {
+        allPresets.filter { !dismissedPresetIDs.contains($0.id) }
+    }
+
     private let fileURL: URL
+    private let persistsDismissedPresets: Bool
 
     public init(fileURL: URL? = nil) {
         if let fileURL {
             self.fileURL = fileURL
+            self.persistsDismissedPresets = false
         } else {
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? FileManager.default.temporaryDirectory
             self.fileURL = base
                 .appendingPathComponent("OpenGTPlus", isDirectory: true)
                 .appendingPathComponent("favorites.json")
+            self.persistsDismissedPresets = true
+            if let saved = UserDefaults.standard.stringArray(forKey: dismissedPresetsKey) {
+                self.dismissedPresetIDs = Set(saved.compactMap(UUID.init(uuidString:)))
+            }
         }
         load()
     }
@@ -126,6 +138,13 @@ public final class FavoritesStore {
     }
 
     public func delete(id: UUID) {
+        if allPresets.contains(where: { $0.id == id }) {
+            dismissedPresetIDs.insert(id)
+            if persistsDismissedPresets {
+                UserDefaults.standard.set(dismissedPresetIDs.map(\.uuidString), forKey: dismissedPresetsKey)
+            }
+            return
+        }
         favorites.removeAll { $0.id == id }
         persist()
     }

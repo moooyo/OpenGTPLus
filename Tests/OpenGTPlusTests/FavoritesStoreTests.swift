@@ -60,6 +60,12 @@ struct FavoritesStoreTests {
         let reloaded = FavoritesStore(fileURL: url)
         #expect(reloaded.favorites.count == 1)
         #expect(reloaded.favorites[0].name == "First")
+
+        // Presets can also be deleted cleanly
+        let presetID = store.presets[0].id
+        store.delete(id: presetID)
+        #expect(store.presets.count == 2)
+        #expect(!store.presets.contains(where: { $0.id == presetID }))
     }
 
     @Test("Reorders favorites (.before target and .end) and persists new order")
