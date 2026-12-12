@@ -265,10 +265,30 @@ struct DiagnosticsView: View {
                             Text(hex)
                                 .font(.caption2.monospaced())
                                 .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
                         }
                     }
                     .padding(.vertical, 4)
+                    .contextMenu {
+                        Button {
+                            let text = entry.hexString.map { "\(entry.summary): \($0)" } ?? entry.summary
+                            ClipboardHelper.copyLocal(text)
+                        } label: {
+                            Label("Copy", systemImage: "doc.on.doc")
+                        }
+                    } preview: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(entry.summary)
+                                .font(.subheadline.weight(.semibold))
+                            if let hex = entry.hexString {
+                                Text(hex)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(16)
+                        .frame(minWidth: 260, alignment: .leading)
+                        .background(Color(.secondarySystemGroupedBackground))
+                    }
                 }
             }
         } header: {
