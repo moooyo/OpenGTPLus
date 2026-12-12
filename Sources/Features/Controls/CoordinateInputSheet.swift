@@ -106,7 +106,8 @@ struct CoordinateInputSheet: View {
                                 Label("Move & Lock", systemImage: "lock.fill")
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.borderedProminent)
+                            .buttonBorderShape(.capsule)
                             .disabled(hasInvalidAltitudeInput || coordinator.bleManager.lockStatus.isSending)
                             .padding(.vertical, 6)
                         }

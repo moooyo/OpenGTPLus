@@ -208,7 +208,8 @@ struct FavoritesListView: View {
                     lockSpot(spot)
                 }
                 .font(.caption.weight(.semibold))
-                .buttonStyle(.glass)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
                 .controlSize(.small)
                 .disabled(!spot.wgs84.isValid || coordinator.bleManager.lockStatus.isSending)
             }

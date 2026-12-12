@@ -89,6 +89,7 @@ private struct AltitudePopoverSheet: View {
         Binding(
             get: { max(-50.0, min(3000.0, coordinator.targetAltitudeMeters)) },
             set: { newValue in
+                isInputFocused = false
                 coordinator.setUserAltitude(newValue)
                 altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
             }
@@ -120,6 +121,7 @@ private struct AltitudePopoverSheet: View {
                             .focused($isInputFocused)
                             .onSubmit { applyTextInput() }
                             .onChange(of: altitudeInput) { _, newValue in
+                                guard isInputFocused else { return }
                                 let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
                                 if let val = Double(trimmed), let safe = GTPlusProtocol.sanitizeAltitude(val) {
                                     coordinator.setUserAltitude(safe)
@@ -148,15 +150,18 @@ private struct AltitudePopoverSheet: View {
                 HStack(spacing: 8) {
                     ForEach(presets, id: \.self) { value in
                         let isSelected = abs(coordinator.targetAltitudeMeters - value) < 0.5
-                        Button("\(Int(value))m") {
+                        Button {
                             isInputFocused = false
                             coordinator.setUserAltitude(value)
                             altitudeInput = formattedAltitude(value)
+                        } label: {
+                            Text("\(Int(value))m")
+                                .font(.caption.monospacedDigit().weight(isSelected ? .semibold : .medium))
+                                .frame(maxWidth: .infinity)
                         }
-                        .font(.caption.monospacedDigit().weight(isSelected ? .semibold : .medium))
-                        .frame(maxWidth: .infinity)
-                        .buttonStyle(.glass)
-                        .tint(isSelected ? .accentColor : nil)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .tint(isSelected ? .accentColor : .secondary)
                         .controlSize(.small)
                     }
                 }
@@ -173,7 +178,8 @@ private struct AltitudePopoverSheet: View {
                             altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
                         }
                         .font(.caption.weight(.semibold))
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
                         .controlSize(.small)
                     }
                 }

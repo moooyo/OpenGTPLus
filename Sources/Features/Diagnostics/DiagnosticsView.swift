@@ -58,7 +58,8 @@ struct DiagnosticsView: View {
                     Button("Open Settings") {
                         openAppSettings()
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
                 }
                 .padding(.vertical, 8)
             default:
@@ -75,7 +76,8 @@ struct DiagnosticsView: View {
                             coordinator.bleManager.forgetTrustedDongle()
                         }
                         .font(.caption.weight(.semibold))
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
                         .controlSize(.small)
                     }
                     .padding(.vertical, 4)
@@ -91,13 +93,15 @@ struct DiagnosticsView: View {
                     Button("Scan & Reconnect") {
                         coordinator.bleManager.startScanning()
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
 
                     if coordinator.bleManager.state.isConnectedOrHandshaking {
                         Button("Disconnect", role: .destructive) {
                             coordinator.bleManager.disconnect()
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
                     }
                 }
                 .padding(.vertical, 6)
@@ -141,7 +145,8 @@ struct DiagnosticsView: View {
                             coordinator.bleManager.connect(toDiscovered: dongle.id)
                         }
                         .font(.caption.weight(.semibold))
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
                         .controlSize(.small)
                     }
                     .padding(.vertical, 4)
@@ -191,7 +196,8 @@ struct DiagnosticsView: View {
                         openAppSettings()
                     }
                     .font(.caption)
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
                     .controlSize(.small)
                 }
                 .padding(.vertical, 4)

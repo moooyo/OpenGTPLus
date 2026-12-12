@@ -13,6 +13,7 @@ struct SettingsTabView: View {
         Binding(
             get: { max(-50.0, min(3000.0, coordinator.targetAltitudeMeters)) },
             set: { newValue in
+                isAltitudeFocused = false
                 coordinator.setUserAltitude(newValue)
                 altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
             }
@@ -49,60 +50,65 @@ struct SettingsTabView: View {
                 .listSectionSeparator(.hidden)
 
                 Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("Target Altitude")
-                            Spacer()
-                            HStack(spacing: 4) {
-                                TextField("0.0", text: $altitudeInput)
-                                    .keyboardType(.numbersAndPunctuation)
-                                    .multilineTextAlignment(.trailing)
-                                    .font(.subheadline.monospacedDigit().weight(.semibold))
-                                    .frame(width: 82)
-                                    .focused($isAltitudeFocused)
-                                    .onChange(of: altitudeInput) { _, newValue in
-                                        let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        if let val = Double(trimmed), let safe = GTPlusProtocol.sanitizeAltitude(val) {
-                                            coordinator.setUserAltitude(safe)
-                                        }
+                    HStack {
+                        Text("Target Altitude")
+                        Spacer()
+                        HStack(spacing: 4) {
+                            TextField("0.0", text: $altitudeInput)
+                                .keyboardType(.numbersAndPunctuation)
+                                .multilineTextAlignment(.trailing)
+                                .font(.subheadline.monospacedDigit().weight(.semibold))
+                                .frame(width: 82)
+                                .focused($isAltitudeFocused)
+                                .onChange(of: altitudeInput) { _, newValue in
+                                    // Only parse back to model while user is actively typing.
+                                    guard isAltitudeFocused else { return }
+                                    let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    if let val = Double(trimmed), let safe = GTPlusProtocol.sanitizeAltitude(val) {
+                                        coordinator.setUserAltitude(safe)
                                     }
-                                Text("m")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.primary.opacity(0.07), in: .capsule)
-                        }
-
-                        if hasInvalidAltitude {
-                            Label("Enter a numeric altitude between -500 and 10000 m", systemImage: "exclamationmark.circle")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-
-                        Slider(value: sliderBinding, in: -50...3000, step: 1) {
-                            Text("Altitude")
-                        }
-                        .accessibilityValue(String(format: "%.1f m", coordinator.targetAltitudeMeters))
-
-                        HStack(spacing: 6) {
-                            ForEach(altitudePresets, id: \.self) { value in
-                                let isSelected = abs(coordinator.targetAltitudeMeters - value) < 0.5
-                                Button("\(Int(value))m") {
-                                    isAltitudeFocused = false
-                                    coordinator.setUserAltitude(value)
-                                    altitudeInput = formattedAltitude(value)
                                 }
-                                .font(.caption.monospacedDigit().weight(isSelected ? .semibold : .medium))
-                                .frame(maxWidth: .infinity)
-                                .buttonStyle(.glass)
-                                .tint(isSelected ? .accentColor : nil)
-                                .controlSize(.small)
+                            Text("m")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.07), in: .capsule)
+                    }
+                    .padding(.vertical, 4)
+
+                    if hasInvalidAltitude {
+                        Label("Enter a numeric altitude between -500 and 10000 m", systemImage: "exclamationmark.circle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+
+                    Slider(value: sliderBinding, in: -50...3000, step: 1) {
+                        Text("Altitude")
+                    }
+                    .accessibilityValue(String(format: "%.1f m", coordinator.targetAltitudeMeters))
+                    .padding(.vertical, 4)
+
+                    HStack(spacing: 8) {
+                        ForEach(altitudePresets, id: \.self) { value in
+                            let isSelected = abs(coordinator.targetAltitudeMeters - value) < 0.5
+                            Button {
+                                isAltitudeFocused = false
+                                coordinator.setUserAltitude(value)
+                                altitudeInput = formattedAltitude(value)
+                            } label: {
+                                Text("\(Int(value))m")
+                                    .font(.caption.monospacedDigit().weight(isSelected ? .semibold : .medium))
+                                    .frame(maxWidth: .infinity)
                             }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .tint(isSelected ? .accentColor : .secondary)
+                            .controlSize(.small)
                         }
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 4)
 
                     if let liveAlt = coordinator.locationMonitor.altitudeMeters {
                         HStack {
@@ -116,7 +122,8 @@ struct SettingsTabView: View {
                                 altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
                             }
                             .font(.caption.weight(.semibold))
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
                             .controlSize(.small)
                         }
                         .padding(.vertical, 4)
