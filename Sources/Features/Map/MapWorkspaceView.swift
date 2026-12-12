@@ -82,15 +82,16 @@ struct MapWorkspaceView: View {
                 .padding(.top, 112)
                 .padding(.trailing, 8)
             }
-            .overlay(alignment: .bottom) {
-                CompactLockCapsule(
+            .overlay(alignment: .bottomTrailing) {
+                FloatingLockOrb(
                     coordinator: coordinator,
                     onLock: {
                         lockFeedbackTrigger += 1
                         coordinator.lockTargetLocation()
                     }
                 )
-                .padding(.bottom, 16)
+                .padding(.trailing, 18)
+                .padding(.bottom, 14)
             }
             .sensoryFeedback(.impact(flexibility: .soft), trigger: lockFeedbackTrigger)
             .toolbar {
@@ -198,16 +199,25 @@ private struct MapAltitudeCircleButton: View {
     }
 }
 
-/// Single compact floating Lock capsule centered directly above the Tab Bar.
-/// Leaves the map completely open on both left and right sides.
-private struct CompactLockCapsule: View {
+/// Standalone 54×54 circular Liquid Glass lock orb positioned at the bottom-right
+/// directly above the detached circular Search orb.
+private struct FloatingLockOrb: View {
     let coordinator: AppCoordinator
     let onLock: () -> Void
 
     @State private var showUnlockInfoAlert = false
 
+    private var isReady: Bool {
+        coordinator.bleManager.state.isReady
+    }
+
     private var isSending: Bool {
         coordinator.bleManager.lockStatus.isSending
+    }
+
+    private var isFailed: Bool {
+        if case .failed = coordinator.bleManager.lockStatus { return true }
+        return false
     }
 
     private var isLockedHere: Bool {
@@ -215,49 +225,66 @@ private struct CompactLockCapsule: View {
         return CoordinateTransform.distanceMeters(from: locked, to: coordinator.targetWGS84) < 5.0
     }
 
-    private var title: String {
-        if isSending {
-            return String(localized: "Locking…")
+    private var glassStyle: Glass {
+        guard isReady else {
+            return .regular.interactive()
         }
         if isLockedHere {
-            return String(localized: "Locked")
+            return .regular.tint(.green).interactive()
         }
-        return String(localized: "Lock Location")
+        if isFailed {
+            return .regular.tint(.orange).interactive()
+        }
+        return .regular.tint(.accentColor).interactive()
     }
 
-    private var tintColor: Color {
-        if isLockedHere { return .green }
-        if case .failed = coordinator.bleManager.lockStatus { return .orange }
-        return .accentColor
+    private var iconName: String {
+        if !isReady { return "lock" }
+        if isLockedHere { return "checkmark" }
+        if isFailed { return "exclamationmark.lock.fill" }
+        return "lock.fill"
+    }
+
+    private var accessibilityTitle: String {
+        if !isReady { return String(localized: "Dongle & Diagnostics") }
+        if isSending { return String(localized: "Locking…") }
+        if isLockedHere { return String(localized: "Locked") }
+        return String(localized: "Lock Location")
     }
 
     var body: some View {
         Button {
+            guard isReady else {
+                coordinator.activeModal = .diagnostics
+                return
+            }
             if isLockedHere {
                 showUnlockInfoAlert = true
-            } else {
+            } else if !isSending {
                 onLock()
             }
         } label: {
-            HStack(spacing: 6) {
+            ZStack {
                 if isSending {
                     ProgressView()
+                        .tint(.white)
                         .controlSize(.small)
                 } else {
-                    Image(systemName: isLockedHere ? "checkmark.circle.fill" : "lock.fill")
-                        .font(.subheadline.weight(.semibold))
+                    Image(systemName: iconName)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(isReady ? Color.white : Color.secondary)
+                        .contentTransition(.symbolEffect(.replace))
                 }
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
+            .frame(width: 54, height: 54)
+            .contentShape(Circle())
         }
-        .buttonStyle(.glassProminent)
-        .tint(tintColor)
-        .disabled(!coordinator.bleManager.state.isReady || isSending)
+        .buttonStyle(.plain)
+        .glassEffect(glassStyle, in: .circle)
         .animation(.smooth(duration: 0.25), value: isLockedHere)
+        .animation(.smooth(duration: 0.25), value: isReady)
         .animation(.smooth(duration: 0.25), value: isSending)
+        .accessibilityLabel(accessibilityTitle)
         .alert("Location Locked", isPresented: $showUnlockInfoAlert) {
             Button("Re-send Lock") {
                 onLock()
