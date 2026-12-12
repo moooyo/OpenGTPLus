@@ -661,6 +661,16 @@
         }
       }
     },
+    "Location Permission Denied" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未授予位置权限"
+          }
+        }
+      }
+    },
     "Location name" : {
       "localizations" : {
         "zh-Hans" : {
@@ -761,6 +771,16 @@
         }
       }
     },
+    "Move & Lock" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移动并立即锁定"
+          }
+        }
+      }
+    },
     "Move Map" : {
       "localizations" : {
         "zh-Hans" : {
@@ -841,6 +861,16 @@
         }
       }
     },
+    "Open Settings" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往设置"
+          }
+        }
+      }
+    },
     "Opens Bluetooth handshake and CoreLocation diagnostics" : {
       "localizations" : {
         "zh-Hans" : {
@@ -887,6 +917,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已按 WGS-84 离线解析"
+          }
+        }
+      }
+    },
+    "Paste" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴"
           }
         }
       }

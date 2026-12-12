@@ -36,19 +36,4 @@ public struct BLEPacketLogEntry: Identifiable, Equatable, Sendable {
     }
 }
 
-public struct HandshakeProgress: Equatable, Sendable {
-    public var subscribedNotify = false
-    public var utcAuthSent = false
-    public var challengeHandled = false
-    public var readyReceived = false
-    public var openMemorySent = false
-    public var memoryAckReceived = false
-
-    public var isReadyForLocation: Bool {
-        readyReceived || memoryAckReceived
-    }
-
-    public mutating func reset() {
-        self = HandshakeProgress()
-    }
-}
+public typealias HandshakeProgress = DongleHandshakeEngine.Progress

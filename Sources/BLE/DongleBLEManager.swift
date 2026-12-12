@@ -65,7 +65,7 @@ public final class DongleBLEManager {
     private var writeCharacteristic: CBCharacteristic?
 
     private var authTimeoutTask: Task<Void, Never>?
-    private var pendingTargetCoordinate: GeoCoordinate?
+    private var handshakeEngine = DongleHandshakeEngine()
     private var shouldAutoReconnect = true
 
     public init() {}
@@ -123,25 +123,17 @@ public final class DongleBLEManager {
     public func applyLocation(wgs84: GeoCoordinate, altitudeMeters: Double?) {
         guard let peripheral = activePeripheral,
               let writeChar = writeCharacteristic,
-              handshake.isReadyForLocation else {
+              let frames = handshakeEngine.prepareLocationFrames(wgs84: wgs84, altitudeMeters: altitudeMeters) else {
             lockStatus = .failed(String(localized: "Dongle is not ready yet"))
             return
         }
 
         lastDongleError = nil
-        pendingTargetCoordinate = wgs84
         lockStatus = .sending
 
-        let locationFrame = GTPlusProtocol.buildLocationFrame(
-            wgs84Latitude: wgs84.latitude,
-            wgs84Longitude: wgs84.longitude
-        )
-        write(locationFrame, label: "0xBC Location (\(wgs84.formattedDecimal))", to: peripheral, characteristic: writeChar)
-
-        if let altitudeMeters {
-            let altitudeFrame = GTPlusProtocol.buildAltitudeFrame(meters: altitudeMeters)
-            // Do not block UI on 0xBF, as Accessory-EE0B may not emit 0xBF.
-            write(altitudeFrame, label: String(format: "0xBE Altitude (%.1f m)", altitudeMeters), to: peripheral, characteristic: writeChar)
+        // Do not block UI on 0xBF, as Accessory-EE0B may not emit 0xBF.
+        for frame in frames {
+            write(frame.data, label: frame.label, to: peripheral, characteristic: writeChar)
         }
     }
 
@@ -203,7 +195,8 @@ public final class DongleBLEManager {
 
     fileprivate func handleDidConnect(_ peripheral: CBPeripheral) {
         let name = peripheral.name ?? "GTPlus Dongle"
-        handshake.reset()
+        handshakeEngine.reset()
+        handshake = handshakeEngine.progress
         state = .handshaking(name)
         appendSystemLog("Connected to \(name); discovering service FFF0")
         peripheral.discoverServices([serviceUUID])
@@ -267,12 +260,14 @@ public final class DongleBLEManager {
 
         appendSystemLog("Enabling notifications on FFF1 and starting 10s auth timer")
         peripheral.setNotifyValue(true, for: notifyChar)
-        startAuthTimeout(for: peripheral)
-
-        // Send 0xA0 UTC BCD time sync right away (hardware may also push unsolicited 0xD5 on subscribe).
-        let authFrame = GTPlusProtocol.buildUTCAuthFrame()
-        handshake.utcAuthSent = true
-        write(authFrame, label: "0xA0 UTC Time Sync", to: peripheral, characteristic: writeChar)
+        let output = handshakeEngine.beginHandshake()
+        handshake = handshakeEngine.progress
+        if output.startAuthTimeout {
+            startAuthTimeout(for: peripheral)
+        }
+        for frame in output.framesToWrite {
+            write(frame.data, label: frame.label, to: peripheral, characteristic: writeChar)
+        }
     }
 
     fileprivate func handleDidUpdateNotificationState(_ peripheral: CBPeripheral, characteristic: CBCharacteristic, error: Error?) {
@@ -282,7 +277,8 @@ public final class DongleBLEManager {
             return
         }
         if characteristic.uuid == notifyUUID && characteristic.isNotifying {
-            handshake.subscribedNotify = true
+            handshakeEngine.markNotifySubscribed()
+            handshake = handshakeEngine.progress
             appendSystemLog("FFF1 notifications active")
         }
     }
@@ -300,80 +296,58 @@ public final class DongleBLEManager {
         }
 
         let name = peripheral.name ?? "GTPlus Dongle"
+        logDownlinkEvent(event, rawData: data)
 
-        switch event {
-        case .authChallenge:
-            appendLog(BLEPacketLogEntry(direction: .rx, summary: "0xA1 Auth Challenge", data: data))
+        let output = handshakeEngine.handleDownlink(event)
+        handshake = handshakeEngine.progress
+
+        if output.cancelAuthTimeout {
             authTimeoutTask?.cancel()
-            handshake.challengeHandled = true
-            if let writeChar = writeCharacteristic {
-                let response = GTPlusProtocol.buildAuthResponseFrame()
-                write(response, label: "0xAA Auth Response", to: peripheral, characteristic: writeChar)
+        }
+        if let writeChar = writeCharacteristic {
+            for frame in output.framesToWrite {
+                write(frame.data, label: frame.label, to: peripheral, characteristic: writeChar)
             }
-
-        case .ready(let status):
-            appendLog(BLEPacketLogEntry(direction: .rx, summary: String(format: "0xD5 Ready (0x%02X)", status), data: data))
-            authTimeoutTask?.cancel()
-            handshake.readyReceived = true
-            sendOpenMemoryIfNeeded(to: peripheral)
+        }
+        if output.becameReady {
             state = .ready(name)
-
-        case .memoryAck(let status):
-            appendLog(BLEPacketLogEntry(direction: .rx, summary: String(format: "0xE2 Memory Mode ACK (0x%02X)", status), data: data))
-            authTimeoutTask?.cancel()
-            handshake.memoryAckReceived = true
-            state = .ready(name)
-
-        case .locationAck(let success, let status):
-            appendLog(BLEPacketLogEntry(
-                direction: .rx,
-                summary: String(format: "0xBD Location ACK (%@, 0x%02X)", success ? "OK" : "FAIL", status),
-                data: data
-            ))
-            if success, let coord = pendingTargetCoordinate {
+        }
+        if let dongleErr = output.dongleError {
+            lastDongleError = localizedDongleError(dongleErr.code)
+        }
+        if let outcome = output.locationOutcome {
+            switch outcome {
+            case .locked(let coord):
                 lockStatus = .locked(coord, Date())
-            } else if success {
-                lockStatus = .idle
-            } else {
+            case .rejected(let status):
                 let codeHex = String(format: "0x%02X", status)
                 lockStatus = .failed(String(localized: "Dongle rejected location (\(codeHex))"))
+            case .error(let code, _):
+                lockStatus = .failed(localizedDongleError(code))
             }
-
-        case .altitudeAck(let success, let status):
-            appendLog(BLEPacketLogEntry(
-                direction: .rx,
-                summary: String(format: "0xBF Altitude ACK (%@, 0x%02X)", success ? "OK" : "FAIL", status),
-                data: data
-            ))
-
-        case .error(let code, let raw):
-            let localizedError = localizedDongleError(code)
-            appendLog(BLEPacketLogEntry(
-                direction: .rx,
-                summary: String(format: "0xCF Error (0x%02X): %@", raw, code.description),
-                data: data
-            ))
-            lastDongleError = localizedError
-            if case .sending = lockStatus {
-                lockStatus = .failed(localizedError)
-            }
-
-        case .unknown(let opcode, _):
-            appendLog(BLEPacketLogEntry(
-                direction: .rx,
-                summary: String(format: "Unknown opcode 0x%02X", opcode),
-                data: data
-            ))
         }
     }
 
     // MARK: - Helpers
 
-    private func sendOpenMemoryIfNeeded(to peripheral: CBPeripheral) {
-        guard !handshake.openMemorySent, let writeChar = writeCharacteristic else { return }
-        handshake.openMemorySent = true
-        let frame = GTPlusProtocol.buildOpenMemoryFrame()
-        write(frame, label: "0xE1 Open Memory Mode", to: peripheral, characteristic: writeChar)
+    private func logDownlinkEvent(_ event: GTPlusProtocol.DownlinkEvent, rawData: Data) {
+        let summary: String = switch event {
+        case .authChallenge:
+            "0xA1 Auth Challenge"
+        case .ready(let status):
+            String(format: "0xD5 Ready (0x%02X)", status)
+        case .memoryAck(let status):
+            String(format: "0xE2 Memory Mode ACK (0x%02X)", status)
+        case .locationAck(let success, let status):
+            String(format: "0xBD Location ACK (%@, 0x%02X)", success ? "OK" : "FAIL", status)
+        case .altitudeAck(let success, let status):
+            String(format: "0xBF Altitude ACK (%@, 0x%02X)", success ? "OK" : "FAIL", status)
+        case .error(let code, let raw):
+            String(format: "0xCF Error (0x%02X): %@", raw, code.description)
+        case .unknown(let opcode, _):
+            String(format: "Unknown opcode 0x%02X", opcode)
+        }
+        appendLog(BLEPacketLogEntry(direction: .rx, summary: summary, data: rawData))
     }
 
     private func write(_ data: Data, label: String, to peripheral: CBPeripheral, characteristic: CBCharacteristic) {
@@ -386,7 +360,7 @@ public final class DongleBLEManager {
         authTimeoutTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(GTPlusProtocol.authTimeoutSeconds))
             guard !Task.isCancelled, let self else { return }
-            if !self.handshake.isReadyForLocation && !self.handshake.challengeHandled {
+            if self.handshakeEngine.shouldFailOnAuthTimeout() {
                 self.failHandshake(String(localized: "Handshake timed out after 10 seconds"))
                 self.centralManager?.cancelPeripheralConnection(peripheral)
             }
@@ -422,8 +396,8 @@ public final class DongleBLEManager {
         activePeripheral = nil
         notifyCharacteristic = nil
         writeCharacteristic = nil
-        pendingTargetCoordinate = nil
-        handshake.reset()
+        handshakeEngine.reset()
+        handshake = handshakeEngine.progress
     }
 
     private func updateUnavailableState(for cbState: CBManagerState) {

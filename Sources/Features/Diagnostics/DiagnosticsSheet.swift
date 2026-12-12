@@ -33,11 +33,16 @@ struct DiagnosticsSheet: View {
         Section("BLE Control Plane (FFF0)") {
             switch coordinator.bleManager.state {
             case .bluetoothUnavailable(let reason):
-                ContentUnavailableView(
-                    "Bluetooth Unavailable",
-                    systemImage: "antenna.radiowaves.left.and.right.slash",
-                    description: Text(reason)
-                )
+                ContentUnavailableView {
+                    Label("Bluetooth Unavailable", systemImage: "antenna.radiowaves.left.and.right.slash")
+                } description: {
+                    Text(reason)
+                } actions: {
+                    Button("Open Settings") {
+                        openAppSettings()
+                    }
+                    .buttonStyle(.glass)
+                }
             default:
                 LabeledContent("Status", value: statusDescription)
                 if let rssi = coordinator.bleManager.lastRSSI {
@@ -110,6 +115,19 @@ struct DiagnosticsSheet: View {
             if let coord = loc.currentCoordinate {
                 LabeledContent("Reported WGS-84", value: coord.formattedDecimal)
                     .font(.footnote.monospacedDigit())
+            } else if loc.authorizationStatus == .denied || loc.authorizationStatus == .restricted {
+                HStack {
+                    Label("Location Permission Denied", systemImage: "location.slash")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    Button("Open Settings") {
+                        openAppSettings()
+                    }
+                    .font(.caption)
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                }
             } else {
                 Text("Waiting for CoreLocation fix…")
                     .font(.footnote)
@@ -216,5 +234,10 @@ struct DiagnosticsSheet: View {
         case .rx: return .green
         case .system: return .secondary
         }
+    }
+
+    private func openAppSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 }

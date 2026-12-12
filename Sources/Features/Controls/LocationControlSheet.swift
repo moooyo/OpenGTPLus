@@ -69,6 +69,7 @@ struct LocationControlSheet: View {
                 newSpotNote = ""
                 feedbackCounter += 1
             }
+            .disabled(newSpotName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {
                 newSpotName = ""
                 newSpotNote = ""
@@ -177,7 +178,12 @@ struct LocationControlSheet: View {
                         .font(.caption)
                         .foregroundStyle(.tertiary)
 
-                    statusSubtitle
+                    Button {
+                        coordinator.showDiagnosticsSheet = true
+                    } label: {
+                        statusSubtitle
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 

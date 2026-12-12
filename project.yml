@@ -39,3 +39,21 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "OpenGTPlus uses Bluetooth Low Energy locally to communicate with your GTPlus / MapMX USB-C GPS dongle."
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "OpenGTPlus uses CoreLocation locally to center the map and verify that iOS is receiving fixes from your GPS dongle."
+    scheme:
+      testTargets:
+        - OpenGTPlusTests
+
+  OpenGTPlusTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: Tests/OpenGTPlusTests
+    dependencies:
+      - target: OpenGTPlus
+      - package: GTPlusCore
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: YES

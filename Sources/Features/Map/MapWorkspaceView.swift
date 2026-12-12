@@ -21,6 +21,11 @@ struct MapWorkspaceView: View {
         return CoordinateTransform.distanceMeters(from: locked, to: coordinator.targetWGS84) < 5.0
     }
 
+    private var isBluetoothUnavailable: Bool {
+        if case .bluetoothUnavailable = coordinator.bleManager.state { return true }
+        return false
+    }
+
     var body: some View {
         NavigationStack {
             MapReader { _ in
@@ -64,7 +69,7 @@ struct MapWorkspaceView: View {
                     MapPitchToggle()
                     MapScaleView()
                 }
-                .onMapCameraChange(frequency: .onEnd) { context in
+                .onMapCameraChange(frequency: .continuous) { context in
                     coordinator.updateMapCenter(from: context.region.center)
                 }
             }
@@ -105,6 +110,7 @@ struct MapWorkspaceView: View {
                     } label: {
                         Label("Rescan Dongle", systemImage: "arrow.clockwise")
                     }
+                    .disabled(isBluetoothUnavailable)
                 }
             }
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)

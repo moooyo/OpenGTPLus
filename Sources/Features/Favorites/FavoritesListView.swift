@@ -91,45 +91,49 @@ struct FavoritesListView: View {
     }
 
     private func spotRow(_ spot: SavedLocation) -> some View {
-        Button {
-            coordinator.focus(onFavorite: spot)
-            onSelectLocation()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: spot.isPreset ? "mappin.and.ellipse" : "star.fill")
-                    .foregroundStyle(spot.isPreset ? Color.accentColor : Color.orange)
-                    .frame(width: 24)
+        HStack(spacing: 12) {
+            Button {
+                coordinator.focus(onFavorite: spot)
+                onSelectLocation()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: spot.isPreset ? "mappin.and.ellipse" : "star.fill")
+                        .foregroundStyle(spot.isPreset ? Color.accentColor : Color.orange)
+                        .frame(width: 24)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(spot.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    if !spot.note.isEmpty {
-                        Text(spot.note)
-                            .font(.caption)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(spot.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        if !spot.note.isEmpty {
+                            Text(spot.note)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("\(spot.wgs84.formattedDecimal) · \(String(format: "%.0f m", spot.altitudeMeters))")
+                            .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
-                    Text("\(spot.wgs84.formattedDecimal) · \(String(format: "%.0f m", spot.altitudeMeters))")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
 
-                Spacer()
-
-                if coordinator.bleManager.state.isReady {
-                    Button {
-                        coordinator.focus(onFavorite: spot)
-                        coordinator.lockTargetLocation()
-                    } label: {
-                        Image(systemName: "lock.fill")
-                            .font(.caption)
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
-                    .accessibilityLabel("Lock \(spot.name)")
+                    Spacer(minLength: 0)
                 }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if coordinator.bleManager.state.isReady {
+                Button {
+                    coordinator.focus(onFavorite: spot)
+                    coordinator.lockTargetLocation()
+                    onSelectLocation()
+                } label: {
+                    Image(systemName: "lock.fill")
+                        .font(.caption)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .accessibilityLabel("Lock \(spot.name)")
             }
         }
-        .buttonStyle(.plain)
     }
 }

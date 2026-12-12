@@ -1,5 +1,6 @@
 import GTPlusCore
 import SwiftUI
+import UIKit
 
 struct CoordinateInputSheet: View {
     @Bindable var coordinator: AppCoordinator
@@ -21,10 +22,21 @@ struct CoordinateInputSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("e.g. 39.908722, 116.397499 or 37°20'04.6\"N 122°00'32.8\"W", text: $coordinateText)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .font(.body.monospacedDigit())
+                    HStack(spacing: 8) {
+                        TextField("e.g. 39.908722, 116.397499 or 37°20'04.6\"N 122°00'32.8\"W", text: $coordinateText)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .font(.body.monospacedDigit())
+
+                        Button("Paste") {
+                            if let pasted = UIPasteboard.general.string {
+                                coordinateText = pasted
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
 
                     Picker("Input Datum", selection: $datum) {
                         ForEach(CoordinateDatum.allCases) { item in
@@ -40,7 +52,7 @@ struct CoordinateInputSheet: View {
 
                 Section("Optional Altitude (meters)") {
                     TextField("Current: \(String(format: "%.1f", coordinator.targetAltitudeMeters)) m", text: $altitudeText)
-                        .keyboardType(.decimalPad)
+                        .keyboardType(.numbersAndPunctuation)
                         .font(.body.monospacedDigit())
                 }
 
@@ -56,6 +68,18 @@ struct CoordinateInputSheet: View {
                             longitude: previewWGS.longitude
                         ))
                         .font(.caption.monospaced())
+
+                        if coordinator.bleManager.state.isReady {
+                            Button {
+                                coordinator.focus(onInput: parsed, datum: datum, altitudeMeters: parsedAltitude)
+                                coordinator.lockTargetLocation()
+                                dismiss()
+                            } label: {
+                                Label("Move & Lock", systemImage: "lock.fill")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.glassProminent)
+                        }
                     }
                 } else if !coordinateText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Section {

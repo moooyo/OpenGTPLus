@@ -108,19 +108,23 @@ public final class FavoritesStore {
     public func applyReorder(
         _ difference: ReorderDifference<UUID, ReorderableSingleCollectionIdentifier>
     ) {
-        let sourceSet = Set(difference.sources)
+        switch difference.destination.position {
+        case .before(let targetID):
+            move(ids: difference.sources, before: targetID)
+        case .end:
+            move(ids: difference.sources, before: nil)
+        }
+    }
+
+    public func move(ids: [UUID], before targetID: UUID?) {
+        let sourceSet = Set(ids)
         let moving = favorites.filter { sourceSet.contains($0.id) }
         guard !moving.isEmpty else { return }
 
         var remaining = favorites.filter { !sourceSet.contains($0.id) }
-        switch difference.destination.position {
-        case .before(let targetID):
-            if let insertIndex = remaining.firstIndex(where: { $0.id == targetID }) {
-                remaining.insert(contentsOf: moving, at: insertIndex)
-            } else {
-                remaining.append(contentsOf: moving)
-            }
-        case .end:
+        if let targetID, let insertIndex = remaining.firstIndex(where: { $0.id == targetID }) {
+            remaining.insert(contentsOf: moving, at: insertIndex)
+        } else {
             remaining.append(contentsOf: moving)
         }
         favorites = remaining
