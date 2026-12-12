@@ -9,6 +9,7 @@ struct MapWorkspaceView: View {
     let onTapSaveFavorite: () -> Void
 
     @State private var lockFeedbackTrigger = 0
+    @State private var isMapMoving = false
 
     private var isBluetoothUnavailable: Bool {
         if case .bluetoothUnavailable = coordinator.bleManager.state { return true }
@@ -58,10 +59,24 @@ struct MapWorkspaceView: View {
                 MapScaleView()
             }
             .onMapCameraChange(frequency: .continuous) { context in
+                if !isMapMoving {
+                    isMapMoving = true
+                }
                 coordinator.updateMapCamera(from: context.region)
             }
+            .onMapCameraChange(frequency: .onEnd) { context in
+                coordinator.updateMapCamera(from: context.region)
+                isMapMoving = false
+            }
             .overlay {
-                ReticleStatusOverlay(coordinator: coordinator)
+                SpatialReticleAndBubble(
+                    coordinator: coordinator,
+                    isMapMoving: isMapMoving,
+                    onLock: {
+                        lockFeedbackTrigger += 1
+                        coordinator.lockTargetLocation()
+                    }
+                )
             }
             .overlay(alignment: .topTrailing) {
                 // Aligned cleanly in the right-hand map control column directly below Location + 3D.
@@ -81,17 +96,6 @@ struct MapWorkspaceView: View {
                 }
                 .padding(.top, 112)
                 .padding(.trailing, 8)
-            }
-            .overlay(alignment: .bottomTrailing) {
-                FloatingLockOrb(
-                    coordinator: coordinator,
-                    onLock: {
-                        lockFeedbackTrigger += 1
-                        coordinator.lockTargetLocation()
-                    }
-                )
-                .padding(.trailing, 18)
-                .padding(.bottom, 14)
             }
             .sensoryFeedback(.impact(flexibility: .soft), trigger: lockFeedbackTrigger)
             .toolbar {
@@ -136,20 +140,116 @@ struct MapWorkspaceView: View {
     }
 }
 
-// MARK: - Isolated High-Frequency Subviews
+// MARK: - Spatial Center Circle + Auto-Hiding Liquid Glass Lock Bubble (Scheme B)
 
-private struct ReticleStatusOverlay: View {
+private struct SpatialReticleAndBubble: View {
     let coordinator: AppCoordinator
+    let isMapMoving: Bool
+    let onLock: () -> Void
 
-    private var isTargetAtLockedSpot: Bool {
+    @State private var showUnlockInfoAlert = false
+
+    private var isReady: Bool {
+        coordinator.bleManager.state.isReady
+    }
+
+    private var isSending: Bool {
+        coordinator.bleManager.lockStatus.isSending
+    }
+
+    private var isFailed: Bool {
+        if case .failed = coordinator.bleManager.lockStatus { return true }
+        return false
+    }
+
+    private var isLockedHere: Bool {
         guard let locked = coordinator.lockedWGS84 else { return false }
         return CoordinateTransform.distanceMeters(from: locked, to: coordinator.targetWGS84) < 5.0
     }
 
+    private var glassStyle: Glass {
+        guard isReady else {
+            return .regular.interactive()
+        }
+        if isLockedHere {
+            return .regular.tint(.green).interactive()
+        }
+        if isFailed {
+            return .regular.tint(.orange).interactive()
+        }
+        return .regular.tint(.accentColor).interactive()
+    }
+
+    private var iconName: String {
+        if !isReady { return "lock" }
+        if isLockedHere { return "checkmark" }
+        if isFailed { return "exclamationmark.lock.fill" }
+        return "lock.fill"
+    }
+
+    private var labelText: String {
+        if isSending { return String(localized: "Locking…") }
+        if isLockedHere { return String(localized: "Locked") }
+        return String(localized: "Lock")
+    }
+
     var body: some View {
-        CenterReticleView(isLockedHere: isTargetAtLockedSpot)
+        ZStack {
+            CenterReticleView(isLockedHere: isLockedHere)
+                .scaleEffect(isMapMoving ? 1.14 : 1.0)
+                .animation(.smooth(duration: 0.18), value: isMapMoving)
+
+            if !isMapMoving {
+                Button {
+                    guard isReady else {
+                        coordinator.activeModal = .diagnostics
+                        return
+                    }
+                    if isLockedHere {
+                        showUnlockInfoAlert = true
+                    } else if !isSending {
+                        onLock()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        if isSending {
+                            ProgressView()
+                                .tint(.white)
+                                .controlSize(.mini)
+                        } else {
+                            Image(systemName: iconName)
+                                .font(.caption.weight(.bold))
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                        Text(labelText)
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(isReady ? Color.white : Color.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(glassStyle, in: .capsule)
+                .offset(y: -36)
+                .transition(.scale(scale: 0.82, anchor: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.22), value: isMapMoving)
+        .animation(.smooth(duration: 0.22), value: isLockedHere)
+        .animation(.smooth(duration: 0.22), value: isReady)
+        .alert("Location Locked", isPresented: $showUnlockInfoAlert) {
+            Button("Re-send Lock") {
+                onLock()
+            }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The hardware does not support software unlock. Unplug the USB-C dongle to restore real GPS, or pan the map to lock a new location.")
+        }
     }
 }
+
+// MARK: - Right-Hand Map Controls
 
 private struct MapFavoriteCircleButton: View {
     let coordinator: AppCoordinator
@@ -196,102 +296,5 @@ private struct MapAltitudeCircleButton: View {
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel("Altitude \(Int(altitudeMeters)) meters")
-    }
-}
-
-/// Standalone 54×54 circular Liquid Glass lock orb positioned at the bottom-right
-/// directly above the detached circular Search orb.
-private struct FloatingLockOrb: View {
-    let coordinator: AppCoordinator
-    let onLock: () -> Void
-
-    @State private var showUnlockInfoAlert = false
-
-    private var isReady: Bool {
-        coordinator.bleManager.state.isReady
-    }
-
-    private var isSending: Bool {
-        coordinator.bleManager.lockStatus.isSending
-    }
-
-    private var isFailed: Bool {
-        if case .failed = coordinator.bleManager.lockStatus { return true }
-        return false
-    }
-
-    private var isLockedHere: Bool {
-        guard let locked = coordinator.lockedWGS84 else { return false }
-        return CoordinateTransform.distanceMeters(from: locked, to: coordinator.targetWGS84) < 5.0
-    }
-
-    private var glassStyle: Glass {
-        guard isReady else {
-            return .regular.interactive()
-        }
-        if isLockedHere {
-            return .regular.tint(.green).interactive()
-        }
-        if isFailed {
-            return .regular.tint(.orange).interactive()
-        }
-        return .regular.tint(.accentColor).interactive()
-    }
-
-    private var iconName: String {
-        if !isReady { return "lock" }
-        if isLockedHere { return "checkmark" }
-        if isFailed { return "exclamationmark.lock.fill" }
-        return "lock.fill"
-    }
-
-    private var accessibilityTitle: String {
-        if !isReady { return String(localized: "Dongle & Diagnostics") }
-        if isSending { return String(localized: "Locking…") }
-        if isLockedHere { return String(localized: "Locked") }
-        return String(localized: "Lock Location")
-    }
-
-    var body: some View {
-        Button {
-            guard isReady else {
-                coordinator.activeModal = .diagnostics
-                return
-            }
-            if isLockedHere {
-                showUnlockInfoAlert = true
-            } else if !isSending {
-                onLock()
-            }
-        } label: {
-            ZStack {
-                if isSending {
-                    ProgressView()
-                        .tint(.white)
-                        .controlSize(.small)
-                } else {
-                    Image(systemName: iconName)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(isReady ? Color.white : Color.secondary)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-            }
-            .frame(width: 54, height: 54)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .glassEffect(glassStyle, in: .circle)
-        .animation(.smooth(duration: 0.25), value: isLockedHere)
-        .animation(.smooth(duration: 0.25), value: isReady)
-        .animation(.smooth(duration: 0.25), value: isSending)
-        .accessibilityLabel(accessibilityTitle)
-        .alert("Location Locked", isPresented: $showUnlockInfoAlert) {
-            Button("Re-send Lock") {
-                onLock()
-            }
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("The hardware does not support software unlock. Unplug the USB-C dongle to restore real GPS, or pan the map to lock a new location.")
-        }
     }
 }
