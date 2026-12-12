@@ -28,23 +28,28 @@ struct SettingsTabView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Location") {
+            List {
+                Section {
                     Picker("Coordinate Datum", selection: $coordinator.datumMode) {
                         Text("Automatic").tag(CoordinateDatumMode.auto)
                         Text("Force GCJ-02").tag(CoordinateDatumMode.forceGCJ02)
                         Text("Force WGS-84").tag(CoordinateDatumMode.forceWGS84)
                     }
+                    .padding(.vertical, 4)
 
                     Picker("Map Style", selection: $coordinator.mapStyleChoice) {
                         ForEach(MapStyleChoice.allCases) { choice in
                             Text(choice.localizedTitle).tag(choice)
                         }
                     }
+                    .padding(.vertical, 4)
+                } header: {
+                    sectionHeader("Location")
                 }
+                .listSectionSeparator(.hidden)
 
-                Section("Altitude (0xBE)") {
-                    VStack(alignment: .leading, spacing: 10) {
+                Section {
+                    VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("Target Altitude")
                             Spacer()
@@ -97,7 +102,7 @@ struct SettingsTabView: View {
                             }
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 6)
 
                     if let liveAlt = coordinator.locationMonitor.altitudeMeters {
                         HStack {
@@ -111,20 +116,28 @@ struct SettingsTabView: View {
                                 altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
                             }
                             .font(.caption.weight(.semibold))
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
                         }
+                        .padding(.vertical, 4)
                     }
 
                     Toggle("Send altitude with location", isOn: $coordinator.sendAltitudeWithLocation)
+                        .padding(.vertical, 4)
 
                     if coordinator.bleManager.state.isReady {
                         Button("Send Altitude Now") {
                             coordinator.sendAltitudeOnly()
                         }
                         .disabled(hasInvalidAltitude)
+                        .padding(.vertical, 4)
                     }
+                } header: {
+                    sectionHeader("Altitude (0xBE)")
                 }
+                .listSectionSeparator(.hidden)
 
-                Section("Hardware") {
+                Section {
                     NavigationLink {
                         DiagnosticsView(coordinator: coordinator, showsDoneButton: false)
                     } label: {
@@ -133,9 +146,14 @@ struct SettingsTabView: View {
                                 .font(.footnote)
                                 .foregroundStyle(coordinator.bleManager.state.isReady ? .green : .secondary)
                         }
+                        .padding(.vertical, 4)
                     }
+                } header: {
+                    sectionHeader("Hardware")
                 }
+                .listSectionSeparator(.hidden)
             }
+            .listStyle(.plain)
             .onAppear {
                 altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
             }
@@ -147,6 +165,15 @@ struct SettingsTabView: View {
             .navigationTitle("Settings")
             .toolbarTitleDisplayMode(.inlineLarge)
         }
+    }
+
+    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .textCase(nil)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
     }
 
     private func formattedAltitude(_ value: Double) -> String {
