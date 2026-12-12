@@ -72,7 +72,7 @@ private struct SettingsAltitudeSection: View {
             get: { max(-50.0, min(3000.0, coordinator.targetAltitudeMeters)) },
             set: { newValue in
                 if isAltitudeFocused { isAltitudeFocused = false }
-                coordinator.setUserAltitude(newValue)
+                coordinator.setUserAltitude(newValue.rounded())
                 altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
             }
         )
@@ -87,16 +87,15 @@ private struct SettingsAltitudeSection: View {
 
     var body: some View {
         Section {
-            HStack {
-                Text("Target Altitude")
-                Spacer()
+            LabeledContent("Target Altitude") {
                 HStack(spacing: 4) {
                     TextField("0.0", text: $altitudeInput)
                         .keyboardType(.numbersAndPunctuation)
                         .submitLabel(.done)
                         .multilineTextAlignment(.trailing)
-                        .font(.subheadline.monospacedDigit().weight(.semibold))
-                        .frame(width: 82)
+                        .font(.body.monospacedDigit())
+                        .foregroundStyle(Color.accentColor)
+                        .frame(maxWidth: 100)
                         .focused($isAltitudeFocused)
                         .onSubmit { isAltitudeFocused = false }
                         .onChange(of: altitudeInput) { _, newValue in
@@ -107,12 +106,9 @@ private struct SettingsAltitudeSection: View {
                             }
                         }
                     Text("m")
-                        .font(.subheadline)
+                        .font(.body)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color.primary.opacity(0.07), in: .capsule)
             }
             .padding(.vertical, 4)
 
@@ -122,7 +118,8 @@ private struct SettingsAltitudeSection: View {
                     .foregroundStyle(.orange)
             }
 
-            Slider(value: sliderBinding, in: -50...3000, step: 1) {
+            // Omit `step:` so iOS 27 does not draw 3,051 tick marks under the track.
+            Slider(value: sliderBinding, in: -50...3000) {
                 Text("Altitude")
             }
             .accessibilityValue(String(format: "%.1f m", coordinator.targetAltitudeMeters))

@@ -92,7 +92,7 @@ private struct AltitudePopoverSheet: View {
             get: { max(-50.0, min(3000.0, coordinator.targetAltitudeMeters)) },
             set: { newValue in
                 isInputFocused = false
-                coordinator.setUserAltitude(newValue)
+                coordinator.setUserAltitude(newValue.rounded())
                 altitudeInput = formattedAltitude(coordinator.targetAltitudeMeters)
             }
         )
@@ -117,9 +117,11 @@ private struct AltitudePopoverSheet: View {
                     HStack(spacing: 4) {
                         TextField("0.0", text: $altitudeInput)
                             .keyboardType(.numbersAndPunctuation)
+                            .submitLabel(.done)
                             .multilineTextAlignment(.trailing)
-                            .font(.body.monospacedDigit().weight(.semibold))
-                            .frame(width: 82)
+                            .font(.headline.monospacedDigit())
+                            .foregroundStyle(Color.accentColor)
+                            .frame(maxWidth: 96)
                             .focused($isInputFocused)
                             .onSubmit { applyTextInput() }
                             .onChange(of: altitudeInput) { _, newValue in
@@ -133,9 +135,6 @@ private struct AltitudePopoverSheet: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.primary.opacity(0.08), in: .capsule)
                 }
 
                 if hasInvalidInput {
@@ -144,7 +143,8 @@ private struct AltitudePopoverSheet: View {
                         .foregroundStyle(.orange)
                 }
 
-                Slider(value: sliderBinding, in: -50...3000, step: 1) {
+                // Omit `step:` so iOS 27 does not draw 3,051 tick marks under the track.
+                Slider(value: sliderBinding, in: -50...3000) {
                     Text("Altitude")
                 }
                 .accessibilityValue(String(format: "%.1f m", coordinator.targetAltitudeMeters))
