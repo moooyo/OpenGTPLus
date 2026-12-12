@@ -141,6 +141,11 @@ public final class FavoritesStore {
         }
     }
 
+    public func moveOffsets(from source: IndexSet, to destination: Int) {
+        favorites.move(fromOffsets: source, toOffset: destination)
+        persist()
+    }
+
     public func move(ids: [UUID], before targetID: UUID?) {
         let sourceSet = Set(ids)
         let moving = favorites.filter { sourceSet.contains($0.id) }

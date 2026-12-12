@@ -15,6 +15,11 @@ struct FavoritesTabView: View {
             .navigationTitle("Favorites")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if !coordinator.favoritesStore.favorites.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        EditButton()
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         coordinator.activeModal = .coordinateInput

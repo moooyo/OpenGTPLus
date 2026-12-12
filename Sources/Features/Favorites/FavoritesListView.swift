@@ -76,16 +76,18 @@ struct FavoritesListView: View {
                                 }
                             }
                     }
-                    .reorderable()
+                    .onMove { source, destination in
+                        coordinator.favoritesStore.moveOffsets(from: source, to: destination)
+                    }
                 }
             } else if searchText.isEmpty {
                 Section("Saved Favorites") {
                     HStack(spacing: 12) {
                         Image(systemName: "star")
-                            .font(.title3)
+                            .font(.body.weight(.medium))
                             .foregroundStyle(.secondary)
-                            .frame(width: 34, height: 34)
-                            .background(Color.secondary.opacity(0.12), in: .circle)
+                            .frame(width: 36, height: 36)
+                            .background(Color.secondary.opacity(0.1), in: .circle)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("No Saved Spots")
@@ -95,7 +97,7 @@ struct FavoritesListView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 6)
                 }
             }
 
@@ -129,11 +131,7 @@ struct FavoritesListView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .reorderContainer(for: SavedLocation.self, isEnabled: searchText.isEmpty) { difference in
-            coordinator.favoritesStore.applyReorder(difference)
-        }
+        .listStyle(.plain)
         .sheet(item: $editingSpot) { spot in
             editSpotSheet(spot)
                 .presentationDetents([.medium])
@@ -148,43 +146,34 @@ struct FavoritesListView: View {
     private func spotRow(_ spot: SavedLocation) -> some View {
         let lockedHere = isLockedSpot(spot)
         return HStack(spacing: 12) {
-            Button {
-                coordinator.focus(onFavorite: spot)
-                onSelectLocation()
-            } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(badgeColor(for: spot, locked: lockedHere).opacity(0.15))
-                            .frame(width: 36, height: 36)
-                        Image(systemName: lockedHere ? "checkmark" : (spot.isPreset ? "mappin" : "star.fill"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(badgeColor(for: spot, locked: lockedHere))
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(spot.name)
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-
-                        if !spot.note.isEmpty {
-                            Text(spot.note)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        Text(shortCoordinate(spot.wgs84))
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.tertiary)
-                    }
-
-                    Spacer(minLength: 4)
-                }
-                .contentShape(Rectangle())
+            ZStack {
+                Circle()
+                    .fill(badgeColor(for: spot, locked: lockedHere).opacity(0.14))
+                    .frame(width: 38, height: 38)
+                Image(systemName: lockedHere ? "checkmark" : (spot.isPreset ? "mappin" : "star.fill"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(badgeColor(for: spot, locked: lockedHere))
             }
-            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(spot.name)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                if !spot.note.isEmpty {
+                    Text(spot.note)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Text(shortCoordinate(spot.wgs84))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+            }
+
+            Spacer(minLength: 4)
 
             if lockedHere {
                 Text("Locked")
@@ -203,7 +192,12 @@ struct FavoritesListView: View {
                 .disabled(!spot.wgs84.isValid || coordinator.bleManager.lockStatus.isSending)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            coordinator.focus(onFavorite: spot)
+            onSelectLocation()
+        }
     }
 
     private func badgeColor(for spot: SavedLocation, locked: Bool) -> Color {
