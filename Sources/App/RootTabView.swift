@@ -8,6 +8,7 @@ struct RootTabView: View {
     @Namespace private var zoomNamespace
     @State private var newSpotName = ""
     @State private var newSpotNote = ""
+    @State private var saveAlertCoordinateText = ""
     @State private var feedbackCounter = 0
 
     var body: some View {
@@ -18,6 +19,7 @@ struct RootTabView: View {
                     zoomNamespace: zoomNamespace
                 ) {
                     newSpotName = coordinator.selectedPlaceLabel ?? ""
+                    saveAlertCoordinateText = coordinator.targetWGS84.formattedDecimal
                     coordinator.showSaveFavoriteAlert = true
                 }
             }
@@ -69,7 +71,7 @@ struct RootTabView: View {
                 newSpotNote = ""
             }
         } message: {
-            Text(coordinator.targetWGS84.formattedDecimal)
+            Text(saveAlertCoordinateText)
         }
     }
 }

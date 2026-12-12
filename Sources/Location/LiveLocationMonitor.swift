@@ -32,7 +32,7 @@ public final class LiveLocationMonitor {
         let proxy = LocationDelegateProxy(owner: self)
         locManager.delegate = proxy
         locManager.desiredAccuracy = kCLLocationAccuracyBest
-        locManager.distanceFilter = kCLDistanceFilterNone
+        locManager.distanceFilter = 5.0
 
         self.delegateProxy = proxy
         self.manager = locManager
@@ -80,18 +80,44 @@ public final class LiveLocationMonitor {
         )
         guard coord.isValid else { return }
 
-        currentCoordinate = coord
-        let validAltitude = latest.verticalAccuracy >= 0 && latest.altitude.isFinite ? latest.altitude : nil
-        altitudeMeters = validAltitude
-        horizontalAccuracy = latest.horizontalAccuracy.isFinite ? latest.horizontalAccuracy : nil
-        isProducedByAccessory = latest.sourceInformation?.isProducedByAccessory ?? false
-        isSimulatedBySoftware = latest.sourceInformation?.isSimulatedBySoftware ?? false
-        lastUpdated = latest.timestamp
-        lastError = nil
+        let coordChanged: Bool = if let previous = currentCoordinate {
+            CoordinateTransform.distanceMeters(from: previous, to: coord) >= 2.0
+        } else {
+            true
+        }
+        if coordChanged {
+            currentCoordinate = coord
+        }
 
-        onLocationUpdate?(coord)
+        let validAltitude = latest.verticalAccuracy >= 0 && latest.altitude.isFinite ? latest.altitude : nil
         if let validAltitude {
-            onAltitudeUpdate?(validAltitude)
+            if altitudeMeters == nil || abs((altitudeMeters ?? 0) - validAltitude) >= 0.5 {
+                altitudeMeters = validAltitude
+                onAltitudeUpdate?(validAltitude)
+            }
+        }
+
+        let nextAccuracy = latest.horizontalAccuracy.isFinite ? latest.horizontalAccuracy : nil
+        if horizontalAccuracy != nextAccuracy {
+            horizontalAccuracy = nextAccuracy
+        }
+
+        let nextAccessory = latest.sourceInformation?.isProducedByAccessory ?? false
+        if isProducedByAccessory != nextAccessory {
+            isProducedByAccessory = nextAccessory
+        }
+
+        let nextSimulated = latest.sourceInformation?.isSimulatedBySoftware ?? false
+        if isSimulatedBySoftware != nextSimulated {
+            isSimulatedBySoftware = nextSimulated
+        }
+
+        if coordChanged || lastUpdated == nil {
+            lastUpdated = latest.timestamp
+            onLocationUpdate?(coord)
+        }
+        if lastError != nil {
+            lastError = nil
         }
     }
 

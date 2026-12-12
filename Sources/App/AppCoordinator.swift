@@ -53,9 +53,9 @@ public enum MapStyleChoice: String, CaseIterable, Identifiable, Sendable {
 
     public var mapStyle: MapStyle {
         switch self {
-        case .standard: return .standard(elevation: .realistic)
-        case .imagery: return .imagery(elevation: .realistic)
-        case .hybrid: return .hybrid(elevation: .realistic)
+        case .standard: return .standard(elevation: .flat)
+        case .imagery: return .imagery(elevation: .flat)
+        case .hybrid: return .hybrid(elevation: .flat)
         }
     }
 }
@@ -99,6 +99,7 @@ public final class AppCoordinator {
     private var lastProgrammaticDisplayCenter: GeoCoordinate?
     private var hasCenteredOnInitialFix = false
     private var hasUserInteractedWithMap = false
+    private var hasSyncedInitialAltitude = false
 
     public init() {
         let initialWGS = GeoCoordinate(latitude: 37.334606, longitude: -122.009102)
@@ -134,23 +135,28 @@ public final class AppCoordinator {
         focus(onWGS84: wgs84)
     }
 
-    /// Automatically adopts the iPhone's live CoreLocation altitude until the user manually edits it.
+    /// Adopts the iPhone's live CoreLocation altitude once on launch (avoiding 1 Hz jitter re-renders).
     public func syncInitialAltitudeFromSensor(_ measuredMeters: Double) {
-        guard !hasUserCustomizedAltitude,
+        guard !hasSyncedInitialAltitude, !hasUserCustomizedAltitude,
               let safe = GTPlusProtocol.sanitizeAltitude(measuredMeters) else {
             return
         }
+        hasSyncedInitialAltitude = true
         targetAltitudeMeters = (safe * 10.0).rounded() / 10.0
     }
 
     public func setUserAltitude(_ meters: Double) {
         guard let safe = GTPlusProtocol.sanitizeAltitude(meters) else { return }
         hasUserCustomizedAltitude = true
-        targetAltitudeMeters = (safe * 10.0).rounded() / 10.0
+        let rounded = (safe * 10.0).rounded() / 10.0
+        if targetAltitudeMeters != rounded {
+            targetAltitudeMeters = rounded
+        }
     }
 
     public func resetAltitudeToCurrentSensor() {
         hasUserCustomizedAltitude = false
+        hasSyncedInitialAltitude = false
         if let live = locationMonitor.altitudeMeters {
             syncInitialAltitudeFromSensor(live)
         }

@@ -98,9 +98,7 @@ struct MapWorkspaceView: View {
                             }
                         )
 
-                        MapAltitudeCircleButton(
-                            altitudeMeters: coordinator.targetAltitudeMeters
-                        ) {
+                        MapAltitudeCircleButton(coordinator: coordinator) {
                             controlFeedbackTrigger += 1
                             coordinator.activeModal = .altitude
                         }
@@ -282,10 +280,11 @@ private struct MapFavoriteCircleButton: View {
 }
 
 private struct MapAltitudeCircleButton: View {
-    let altitudeMeters: Double
+    let coordinator: AppCoordinator
     let action: () -> Void
 
     var body: some View {
+        let altitudeMeters = coordinator.targetAltitudeMeters
         Button(action: action) {
             VStack(spacing: 1) {
                 Image(systemName: "mountain.2.fill")
