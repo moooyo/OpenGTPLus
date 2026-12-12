@@ -18,27 +18,16 @@ public struct ResolvedPlace: Equatable, Sendable {
 @Observable
 @MainActor
 public final class PlaceSearchService {
-    public var isOfflineOnly: Bool {
-        didSet {
-            UserDefaults.standard.set(isOfflineOnly, forKey: offlineOnlyDefaultsKey)
-            if isOfflineOnly {
-                clearSuggestions()
-            }
-        }
-    }
-
     public private(set) var suggestions: [PlaceSuggestion] = []
     public private(set) var isSearching = false
     public private(set) var lastSearchError: String?
 
-    private let offlineOnlyDefaultsKey = "com.opengtplus.searchOfflineOnly"
     private let completer = MKLocalSearchCompleter()
     private var delegateProxy: SearchCompleterProxy?
     private var completionsByID: [String: MKLocalSearchCompletion] = [:]
     private var activeSearch: MKLocalSearch?
 
     public init() {
-        self.isOfflineOnly = UserDefaults.standard.bool(forKey: offlineOnlyDefaultsKey)
         let proxy = SearchCompleterProxy(owner: self)
         self.delegateProxy = proxy
         self.completer.delegate = proxy
@@ -49,9 +38,7 @@ public final class PlaceSearchService {
         let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         lastSearchError = nil
 
-        guard !isOfflineOnly,
-              !trimmed.isEmpty,
-              CoordinateParser.parse(trimmed) == nil else {
+        guard !trimmed.isEmpty, CoordinateParser.parse(trimmed) == nil else {
             clearSuggestions()
             return
         }
@@ -72,14 +59,14 @@ public final class PlaceSearchService {
     }
 
     public func resolve(_ suggestion: PlaceSuggestion) async -> ResolvedPlace? {
-        guard !isOfflineOnly, let completion = completionsByID[suggestion.id] else { return nil }
+        guard let completion = completionsByID[suggestion.id] else { return nil }
         let request = MKLocalSearch.Request(completion: completion)
         return await executeSearch(request, fallbackTitle: suggestion.title, fallbackSubtitle: suggestion.subtitle)
     }
 
     public func searchDirect(_ query: String, biasRegion: MKCoordinateRegion? = nil) async -> ResolvedPlace? {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isOfflineOnly, !trimmed.isEmpty else { return nil }
+        guard !trimmed.isEmpty else { return nil }
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = trimmed
         if let biasRegion {
@@ -127,17 +114,12 @@ public final class PlaceSearchService {
         } catch is CancellationError {
             return nil
         } catch {
-            lastSearchError = String(localized: "Place search unavailable (offline or no results)")
+            lastSearchError = String(localized: "No matching place found")
             return nil
         }
     }
 
     fileprivate func handleCompleterResults(_ results: [MKLocalSearchCompletion]) {
-        guard !isOfflineOnly else {
-            suggestions.removeAll()
-            completionsByID.removeAll()
-            return
-        }
         var mapped: [PlaceSuggestion] = []
         var lookup: [String: MKLocalSearchCompletion] = [:]
         mapped.reserveCapacity(min(results.count, 12))
@@ -152,7 +134,6 @@ public final class PlaceSearchService {
     }
 
     fileprivate func handleCompleterFailure(_ error: Error) {
-        // Stay quiet when offline; offline favorites & coordinate parsing remain usable.
         suggestions.removeAll()
         completionsByID.removeAll()
     }

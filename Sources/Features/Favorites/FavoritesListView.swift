@@ -6,10 +6,6 @@ struct FavoritesListView: View {
     @Binding var searchText: String
     let onSelectLocation: () -> Void
 
-    private var parsedSearchCoordinate: GeoCoordinate? {
-        CoordinateParser.parse(searchText)
-    }
-
     private var filteredFavorites: [SavedLocation] {
         coordinator.favoritesStore.filteredFavorites(matching: searchText)
     }
@@ -20,43 +16,12 @@ struct FavoritesListView: View {
 
     var body: some View {
         List {
-            if let parsed = parsedSearchCoordinate {
-                Section("Parsed Coordinate") {
-                    Button {
-                        coordinator.focus(onWGS84: parsed)
-                        onSelectLocation()
-                    } label: {
-                        HStack {
-                            Image(systemName: "scope")
-                                .foregroundStyle(Color.accentColor)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Jump to \(parsed.formattedDecimal)")
-                                    .font(.subheadline.monospacedDigit().weight(.semibold))
-                                Text("Parsed offline as WGS-84")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "arrow.up.right.circle.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-
-            Section {
+            Section("Saved Favorites") {
                 if filteredFavorites.isEmpty {
-                    if searchText.isEmpty {
-                        ContentUnavailableView(
-                            "No Saved Spots",
-                            systemImage: "star.slash",
-                            description: Text("Move the map crosshair to any location and tap the star button to save it offline.")
-                        )
-                    } else {
-                        Text("No matching saved spots")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    ContentUnavailableView(
+                        "No Saved Spots",
+                        systemImage: "star.slash"
+                    )
                 } else {
                     ForEach(filteredFavorites) { spot in
                         spotRow(spot)
@@ -70,12 +35,10 @@ struct FavoritesListView: View {
                     }
                     .reorderable()
                 }
-            } header: {
-                Text("Saved Favorites")
             }
 
             if !filteredPresets.isEmpty {
-                Section("Hardware Verification Presets") {
+                Section("Presets") {
                     ForEach(filteredPresets) { preset in
                         spotRow(preset)
                     }
@@ -83,7 +46,6 @@ struct FavoritesListView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .reorderContainer(for: SavedLocation.self, isEnabled: searchText.isEmpty) { difference in
             coordinator.favoritesStore.applyReorder(difference)

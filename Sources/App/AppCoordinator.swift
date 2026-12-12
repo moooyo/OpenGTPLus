@@ -7,7 +7,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// Writes text to the iOS pasteboard locally only (no Universal Clipboard Handoff sync) with automatic expiry.
+/// Writes text to the iOS pasteboard locally only with automatic expiry.
 @MainActor
 public enum ClipboardHelper {
     public static func copyLocal(_ text: String, expireAfterSeconds: TimeInterval = 120) {
@@ -19,6 +19,13 @@ public enum ClipboardHelper {
             ]
         )
     }
+}
+
+public enum AppTab: Hashable, Sendable {
+    case map
+    case favorites
+    case settings
+    case search
 }
 
 public enum MapStyleChoice: String, CaseIterable, Identifiable, Sendable {
@@ -55,8 +62,6 @@ public enum MapStyleChoice: String, CaseIterable, Identifiable, Sendable {
 
 public enum ActiveModal: String, Identifiable, Sendable {
     case diagnostics
-    case placeSearch
-    case favorites
     case coordinateInput
 
     public var id: String { rawValue }
@@ -70,6 +75,8 @@ public final class AppCoordinator {
     public let favoritesStore = FavoritesStore()
     public let placeSearchService = PlaceSearchService()
 
+    public var selectedTab: AppTab = .map
+
     /// MapKit display center (GCJ-02 in Mainland China, WGS-84 outside Mainland China).
     public var mapCenterDisplayCoordinate: GeoCoordinate
     public var mapCameraPosition: MapCameraPosition
@@ -77,15 +84,16 @@ public final class AppCoordinator {
     public var mapStyleChoice: MapStyleChoice = .standard
     public var datumMode: CoordinateDatumMode = .auto
 
-    /// Optional human-readable label for a recently searched or tapped spot (cleared when panning away).
+    /// Optional name for a searched or tapped spot (cleared when panning away).
     public var selectedPlaceLabel: String?
 
     public var targetAltitudeMeters: Double = 45.0
     public var sendAltitudeWithLocation = true
+    public var isAltitudePanelExpanded = false
     public var searchQuery = ""
 
-    /// Single modal coordinator eliminates simultaneous sheet conflicts.
     public var activeModal: ActiveModal?
+    public var showSaveFavoriteAlert = false
 
     private var lastProgrammaticDisplayCenter: GeoCoordinate?
 
@@ -109,12 +117,11 @@ public final class AppCoordinator {
         locationMonitor.start()
     }
 
-    /// True when the active datum strategy converts MapKit display coordinates from GCJ-02 to WGS-84.
     public var isChinaDatumConversionActive: Bool {
         CoordinateTransform.shouldApplyGCJ02(for: mapCenterDisplayCoordinate, mode: datumMode)
     }
 
-    /// WGS-84 coordinate that will be sent over `0xBC` to the dongle.
+    /// WGS-84 coordinate sent over `0xBC` to the dongle.
     public var targetWGS84: GeoCoordinate {
         CoordinateTransform.gcj02ToWgs84(mapCenterDisplayCoordinate, mode: datumMode)
     }

@@ -2,7 +2,7 @@
 
 ## Overview
 
-OpenGTPlus is a standalone, fully offline native **iOS 27.0+** (SwiftUI, Swift 6) companion app for GTPlus / MapMX USB-C GPS dongles (`Accessory-xxxx` / `MapTx`). It replaces delisted App Store companion apps with a clean, self-signed Liquid Glass app that communicates strictly over local `CoreBluetooth` with zero network calls.
+OpenGTPlus is a standalone native **iOS 27.0+** (SwiftUI, Swift 6, Liquid Glass) companion app for GTPlus / MapMX USB-C GPS dongles (`Accessory-xxxx` / `MapTx`). It replaces delisted App Store companion apps with a clean, self-signed app that communicates directly with the dongle over local `CoreBluetooth` while using Apple's native `MapKit` and `MKLocalSearch` for map browsing and place search.
 
 ## Source of Truth
 
@@ -64,48 +64,13 @@ OpenGTPlus/
 
 ### Liquid Glass UI & Native iOS 27 Architecture
 
-OpenGTPlus follows Apple's iOS 26/27 Liquid Glass Human Interface Guidelines: **content-first full-bleed canvas, Liquid Glass strictly for floating chrome/navigation, zero glass-on-glass stacking, and native SwiftUI controls over custom wrappers.**
+OpenGTPlus adopts Apple's official iOS 27 Liquid Glass **`TabView` + `Tab(role: .search)` + `.tabViewBottomAccessory`** architecture:
 
-Instead of a bottom `TabView` competing with map controls, the app uses a single-workspace map layout modeled after Apple Maps:
-
-```mermaid
-flowchart LR
-    Canvas["Full-Bleed Native SwiftUI Map<br/>MapReader · Center Reticle · Pins · Live Fix"]
-
-    subgraph TopChrome["Top Floating Liquid Glass Chrome"]
-        StatusPill["DongleStatusPill<br/>GlassEffectContainer + glassEffectID morphing"]
-        Toolbar["NavigationStack .toolbar<br/>Map Style Menu · Reconnect<br/>.topBarPinnedTrailing + ToolbarSpacer"]
-        MapControls["Native .mapControls<br/>Compass · UserLocation · Pitch · Scale"]
-    end
-
-    subgraph BottomDock["Floating Liquid Glass Dock (GlassEffectContainer — No Opaque Sheet)"]
-        AltPanel["Morphing Altitude Panel (tapped from ⛰ 45m pill)<br/>Slider · 0/45/72/200/500m Presets · 0xBE Send"]
-        TargetIsland["Floating Target Island<br/>Live WGS-84 · Datum Override Menu · ⛰ Altitude Pill · ☆ · Lock CTA (.glassProminent)"]
-        SearchBar["Bottom Search Capsule + ★ Favorites Circle<br/>Zoom-transition sources"]
-    end
-
-    subgraph ZoomSheets["Zoom-Transitioned Native Sheets (.sheet item: + .navigationTransition .zoom)"]
-        Diagnostics["DiagnosticsSheet<br/>Pinned Dongles · Handshake Steps · isProducedByAccessory · Hex Log"]
-        SearchSheet["PlaceSearchSheet<br/>Apple Maps MKLocalSearch + Offline Favorites / Coord Parse + Offline Toggle"]
-        FavSheet["FavoritesSheet<br/>Saved Spots (.reorderable) · Hardware Presets · Coordinate Entry"]
-    end
-
-    Canvas --> TopChrome
-    Canvas --> BottomDock
-    StatusPill -->|matchedTransitionSource| Diagnostics
-    SearchBar -->|matchedTransitionSource| SearchSheet
-    SearchBar -->|matchedTransitionSource| FavSheet
-```
-
-#### Native Control Mapping (iOS 27.0+)
-
-- **Map Canvas:** Full-bleed native SwiftUI `Map` extending behind both the top bar and the bottom floating dock, with `.onMapCameraChange(frequency: .continuous)` and `.mapControls` (`MapUserLocationButton`, `MapCompass`, `MapPitchToggle`, `MapScaleView`).
-- **Morphing Status Capsule:** `GlassEffectContainer` wrapping `.glassEffect(.regular.interactive(), in: .capsule)` with `.glassEffectID` transitions across scanning, handshake, connected (`Accessory-EE0B`), and accessory-verified (`isProducedByAccessory == true`) states.
-- **Top Toolbar:** `NavigationStack` with `.toolbar` using `.topBarPinnedTrailing` (iOS 27) and `ToolbarSpacer(.fixed)` for map style switching (standard / imagery / hybrid) and reconnect triggers.
-- **Floating Liquid Glass Bottom Dock:** Anchored via `.safeAreaInset(edge: .bottom)` inside a single `GlassEffectContainer` (no persistent opaque `.sheet` drawer). Includes an always-visible `⛰ 45m` altitude pill that morphs an inline floating altitude slider/preset panel directly over the map, a compact target island (with Auto / Force GCJ-02 / Force WGS-84 datum menu and the sole `.buttonStyle(.glassProminent)` Lock Location CTA), and a bottom Liquid Glass search capsule + circular Favorites button.
-- **Place Search & Offline Fallback:** Native Apple Maps `MKLocalSearchCompleter` / `MKLocalSearch` (no third-party servers) with an explicit `Offline-Only Search` toggle; saved favorites, built-in hardware presets, and decimal/DMS coordinate parsing always work 100% offline.
-- **No Fake Software Reset:** Because hardware has no reset opcode, no reset button appears in the main workspace; diagnostics clearly informs users to unplug the USB-C dongle.
-- **Zoom Transitions & Empty/Error States:** Top status pill, bottom search capsule, and favorites circle act as `.matchedTransitionSource` opening their sheets via a single `.sheet(item:)` with `.navigationTransition(.zoom(sourceID:in:))`.
+- **Tab 1 — Map (`MapWorkspaceView`):** Full-bleed native SwiftUI `Map` with `.mapControls`, top `DongleStatusPill` (zoom-transitioning into `DiagnosticsView`) + Map Style/Rescan toolbar, and a minimal single-row `.tabViewBottomAccessory` (`Coordinate · ⛰ Altitude · ☆ Save · 🔒 Lock`). Tapping `⛰ Altitude` expands a floating Liquid Glass altitude slider & preset card directly above the accessory bar.
+- **Tab 2 — Favorites (`FavoritesTabView`):** Native `.reorderable()` saved spots, hardware presets, and manual coordinate entry.
+- **Tab 3 — Settings (`SettingsTabView`):** Automatic coordinate datum override (`Automatic` / `Force GCJ-02` / `Force WGS-84`), altitude-with-lock toggle, map style, and Hardware Diagnostics entry.
+- **Tab 4 — Search (`PlaceSearchTabView`, `role: .search`):** Official detached circular Liquid Glass Search tab powered by Apple Maps `MKLocalSearchCompleter` / `MKLocalSearch` + saved spots + coordinate parsing.
+- **No Fake Software Reset & Minimal Copy:** Keep UI copy concise and direct with zero redundant disclaimers; coordinate conversion is fully automatic by default using the Mainland China polygon (excluding HK/Macau/Taiwan/Korea/Japan/SE Asia) with sub-cm iterative GCJ-02 → WGS-84 inversion.
 
 ## CoreBluetooth State Machine
 
@@ -126,7 +91,7 @@ flowchart LR
 ## Critical Constraints & Gotchas
 
 - **Deployment target & concurrency:** Target **iOS 27.0+** and **Swift 6** directly (no legacy iOS compatibility shims). Use `@Observable` + `@MainActor` for app/BLE/location/storage managers and keep all `GTPlusCore` types `Sendable`.
-- **No third-party servers or analytics:** Never add analytics, cloud checks, or custom remote endpoints. Apple's native `MapKit` / `MKLocalSearch` is used for map tiles and place autocomplete when online, with an explicit offline-only toggle so favorites, presets, coordinate parsing, and BLE locking work 100% offline.
+- **No third-party servers or analytics:** Never add analytics, cloud accounts, or custom remote endpoints; use Apple's native `MapKit` / `MKLocalSearch` for map tiles and place search, while keeping BLE dongle control strictly local.
 - **No MFi `ExternalAccessory` entitlement:** Only `NSBluetoothAlwaysUsageDescription` and `NSLocationWhenInUseUsageDescription` are needed in `Info.plist`.
 - **Liquid Glass discipline:** Never stack `.glassEffect()` views on top of other glass surfaces or overuse `.glassProminent`; rely on system controls and `GlassEffectContainer` so accessibility settings (Reduce Transparency, Increase Contrast, Reduce Motion) adapt automatically.
 - **Locale-safe formatting:** Never use `String(format: "%09.6f", locale: ...)` for degree-minute formatting — `NSString` localized formatting drops zero-padding on floats (`"122 0.546120"` instead of `"12200.546120"`). Keep integer-scaled formatting as implemented in `GTPlusProtocol.swift`.

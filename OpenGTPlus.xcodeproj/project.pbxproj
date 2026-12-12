@@ -8,14 +8,14 @@
 
 /* Begin PBXBuildFile section */
 		094B112BCC741EA0F7701BB7 /* AppCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 224864E8F6CB5C81FEE33A95 /* AppCoordinatorTests.swift */; };
+		155EEE01EF5E831A72C6E195 /* FavoritesTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF6790690F8FA616B201D833 /* FavoritesTabView.swift */; };
 		1B8060716C7BEEFC1003D78B /* CenterReticleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2CD2635249A147C0F7F7F47 /* CenterReticleView.swift */; };
 		39D0E7C0BECFBCF9F8BBAAC6 /* CoordinateInputSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE082FA8E3A622656BD0B03B /* CoordinateInputSheet.swift */; };
 		3ED966E2491F60361156ED5C /* MapWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3063E8BA6ABF4379A76E86 /* MapWorkspaceView.swift */; };
-		42414E5B58F5C9BB82DCEA1A /* PlaceSearchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C7F4E213F5E0AC5C0DFD6D8 /* PlaceSearchSheet.swift */; };
+		49B19102D8D9AADA1F3A1806 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 668ECBF792071D235C562C40 /* RootTabView.swift */; };
 		4B671FD612A3B19D25C0494F /* GTPlusCore in Frameworks */ = {isa = PBXBuildFile; productRef = CCE162ACCC761C2BACACAB6D /* GTPlusCore */; };
 		51D311B46316BBB474C938F7 /* GTPlusCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5C9DD942977E290DCBD5F402 /* GTPlusCore */; };
 		560CB6B221EC83C94DEC0407 /* OpenGTPlusApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D73E7F7D7D184FD94004056 /* OpenGTPlusApp.swift */; };
-		5E41CC159EC889A81A61F0AE /* FloatingMapDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBFA3B407D7D3E989FCC5328 /* FloatingMapDock.swift */; };
 		5EFC6C48485F4A53DCEB6EC5 /* AppCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B68563C7CF92FBE9A9A2935 /* AppCoordinator.swift */; };
 		68B1D480DC7855F10718B1A9 /* DongleStatusPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99ADDC8CE836D7E85E0C47D3 /* DongleStatusPill.swift */; };
 		6BF1295448CF287DD2066EA0 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 9DEEFA7C8D39B9460D2A0D50 /* Localizable.xcstrings */; };
@@ -25,11 +25,12 @@
 		953C34442ADBF001793640CD /* BLEPacketLogEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = B44D70505FB8379230DF7994 /* BLEPacketLogEntry.swift */; };
 		9F3BD2A3C05DB505F4D63BB3 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F5053CDD094B914FF016858B /* InfoPlist.xcstrings */; };
 		A618BB5A04C29CCA37A7CC37 /* DongleBLEManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24933D647E39F4FE6A6D84FE /* DongleBLEManager.swift */; };
+		AD6A30289FDC08EA1796BD99 /* DiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A36D773FA5C5A2CB04C259C /* DiagnosticsView.swift */; };
 		B91D0F4115BEA58C444BC7AA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C3754DBBD266E7751F91E3AB /* Assets.xcassets */; };
-		D39125378C29B459B9A98CE2 /* FavoritesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44DB5CB6116E5FEE45A30F8E /* FavoritesSheet.swift */; };
-		E3E82985150BB6E7E889BFD6 /* DiagnosticsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7252C35CA214DB2268A0B833 /* DiagnosticsSheet.swift */; };
+		BD116DC347E6D0995DE07EA1 /* PlaceSearchTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8412F62717A175C6347D0AF /* PlaceSearchTabView.swift */; };
 		E6E480DA99EEEA46C2E0AC60 /* LiveLocationMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4DEF92197C19D81CDD9C671 /* LiveLocationMonitor.swift */; };
 		F85EE23BFAECD2BA2D3258AB /* PlaceSearchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8F5B8E1E194C1100BB35640 /* PlaceSearchService.swift */; };
+		FBC81F4DB3FBB7F031F0BD41 /* SettingsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B26088F9953BB594AB8E7B /* SettingsTabView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -43,28 +44,29 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0A36D773FA5C5A2CB04C259C /* DiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsView.swift; sourceTree = "<group>"; };
 		224864E8F6CB5C81FEE33A95 /* AppCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCoordinatorTests.swift; sourceTree = "<group>"; };
 		24933D647E39F4FE6A6D84FE /* DongleBLEManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DongleBLEManager.swift; sourceTree = "<group>"; };
 		26D10E9704157106A915292D /* OpenGTPlusTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = OpenGTPlusTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		44DB5CB6116E5FEE45A30F8E /* FavoritesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesSheet.swift; sourceTree = "<group>"; };
 		5546EDFB6D97FCD8B0D752AF /* FavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesStore.swift; sourceTree = "<group>"; };
 		5B68563C7CF92FBE9A9A2935 /* AppCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCoordinator.swift; sourceTree = "<group>"; };
+		668ECBF792071D235C562C40 /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
 		6D73E7F7D7D184FD94004056 /* OpenGTPlusApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenGTPlusApp.swift; sourceTree = "<group>"; };
-		7252C35CA214DB2268A0B833 /* DiagnosticsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsSheet.swift; sourceTree = "<group>"; };
 		7860F3356744CBCB0D4B65E9 /* OpenGTPlus.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = OpenGTPlus.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		8C7F4E213F5E0AC5C0DFD6D8 /* PlaceSearchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSearchSheet.swift; sourceTree = "<group>"; };
 		99ADDC8CE836D7E85E0C47D3 /* DongleStatusPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DongleStatusPill.swift; sourceTree = "<group>"; };
 		9DEEFA7C8D39B9460D2A0D50 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A19361417453F0AEBB8AAAC6 /* FavoritesListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesListView.swift; sourceTree = "<group>"; };
 		B44D70505FB8379230DF7994 /* BLEPacketLogEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEPacketLogEntry.swift; sourceTree = "<group>"; };
 		B4DEF92197C19D81CDD9C671 /* LiveLocationMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveLocationMonitor.swift; sourceTree = "<group>"; };
+		BF6790690F8FA616B201D833 /* FavoritesTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesTabView.swift; sourceTree = "<group>"; };
 		C3754DBBD266E7751F91E3AB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C8412F62717A175C6347D0AF /* PlaceSearchTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSearchTabView.swift; sourceTree = "<group>"; };
 		CE3063E8BA6ABF4379A76E86 /* MapWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapWorkspaceView.swift; sourceTree = "<group>"; };
 		D2CBB4026F7F0E49C7E219E0 /* FavoritesStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesStoreTests.swift; sourceTree = "<group>"; };
 		D2CD2635249A147C0F7F7F47 /* CenterReticleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CenterReticleView.swift; sourceTree = "<group>"; };
 		D8F5B8E1E194C1100BB35640 /* PlaceSearchService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSearchService.swift; sourceTree = "<group>"; };
 		DE082FA8E3A622656BD0B03B /* CoordinateInputSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoordinateInputSheet.swift; sourceTree = "<group>"; };
-		EBFA3B407D7D3E989FCC5328 /* FloatingMapDock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingMapDock.swift; sourceTree = "<group>"; };
+		E3B26088F9953BB594AB8E7B /* SettingsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTabView.swift; sourceTree = "<group>"; };
 		F5053CDD094B914FF016858B /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		F71B54350AB5A02BE2FC1A29 /* GTPlusCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = GTPlusCore; path = Packages/GTPlusCore; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -119,7 +121,7 @@
 			isa = PBXGroup;
 			children = (
 				A19361417453F0AEBB8AAAC6 /* FavoritesListView.swift */,
-				44DB5CB6116E5FEE45A30F8E /* FavoritesSheet.swift */,
+				BF6790690F8FA616B201D833 /* FavoritesTabView.swift */,
 			);
 			path = Favorites;
 			sourceTree = "<group>";
@@ -129,6 +131,7 @@
 			children = (
 				5B68563C7CF92FBE9A9A2935 /* AppCoordinator.swift */,
 				6D73E7F7D7D184FD94004056 /* OpenGTPlusApp.swift */,
+				668ECBF792071D235C562C40 /* RootTabView.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -141,10 +144,18 @@
 			path = Location;
 			sourceTree = "<group>";
 		};
+		3851B73C17D9C00DECE23316 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				E3B26088F9953BB594AB8E7B /* SettingsTabView.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
 		4D40FA50E9A2481FCAA3BB56 /* Search */ = {
 			isa = PBXGroup;
 			children = (
-				8C7F4E213F5E0AC5C0DFD6D8 /* PlaceSearchSheet.swift */,
+				C8412F62717A175C6347D0AF /* PlaceSearchTabView.swift */,
 			);
 			path = Search;
 			sourceTree = "<group>";
@@ -170,7 +181,7 @@
 		7C884D70515690657A63E9C7 /* Diagnostics */ = {
 			isa = PBXGroup;
 			children = (
-				7252C35CA214DB2268A0B833 /* DiagnosticsSheet.swift */,
+				0A36D773FA5C5A2CB04C259C /* DiagnosticsView.swift */,
 			);
 			path = Diagnostics;
 			sourceTree = "<group>";
@@ -183,6 +194,7 @@
 				19BE6772BA83734414D70C6B /* Favorites */,
 				561B8480703534C3B6F29591 /* Map */,
 				4D40FA50E9A2481FCAA3BB56 /* Search */,
+				3851B73C17D9C00DECE23316 /* Settings */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -224,7 +236,6 @@
 			isa = PBXGroup;
 			children = (
 				DE082FA8E3A622656BD0B03B /* CoordinateInputSheet.swift */,
-				EBFA3B407D7D3E989FCC5328 /* FloatingMapDock.swift */,
 			);
 			path = Controls;
 			sourceTree = "<group>";
@@ -363,18 +374,19 @@
 				953C34442ADBF001793640CD /* BLEPacketLogEntry.swift in Sources */,
 				1B8060716C7BEEFC1003D78B /* CenterReticleView.swift in Sources */,
 				39D0E7C0BECFBCF9F8BBAAC6 /* CoordinateInputSheet.swift in Sources */,
-				E3E82985150BB6E7E889BFD6 /* DiagnosticsSheet.swift in Sources */,
+				AD6A30289FDC08EA1796BD99 /* DiagnosticsView.swift in Sources */,
 				A618BB5A04C29CCA37A7CC37 /* DongleBLEManager.swift in Sources */,
 				68B1D480DC7855F10718B1A9 /* DongleStatusPill.swift in Sources */,
 				901B111BD50429B19552DEF5 /* FavoritesListView.swift in Sources */,
-				D39125378C29B459B9A98CE2 /* FavoritesSheet.swift in Sources */,
 				82B3FAF9AB2C2DC97109810E /* FavoritesStore.swift in Sources */,
-				5E41CC159EC889A81A61F0AE /* FloatingMapDock.swift in Sources */,
+				155EEE01EF5E831A72C6E195 /* FavoritesTabView.swift in Sources */,
 				E6E480DA99EEEA46C2E0AC60 /* LiveLocationMonitor.swift in Sources */,
 				3ED966E2491F60361156ED5C /* MapWorkspaceView.swift in Sources */,
 				560CB6B221EC83C94DEC0407 /* OpenGTPlusApp.swift in Sources */,
 				F85EE23BFAECD2BA2D3258AB /* PlaceSearchService.swift in Sources */,
-				42414E5B58F5C9BB82DCEA1A /* PlaceSearchSheet.swift in Sources */,
+				BD116DC347E6D0995DE07EA1 /* PlaceSearchTabView.swift in Sources */,
+				49B19102D8D9AADA1F3A1806 /* RootTabView.swift in Sources */,
+				FBC81F4DB3FBB7F031F0BD41 /* SettingsTabView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

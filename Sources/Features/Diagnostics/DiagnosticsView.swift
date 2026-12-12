@@ -2,44 +2,43 @@ import GTPlusCore
 import SwiftUI
 import UIKit
 
-struct DiagnosticsSheet: View {
+struct DiagnosticsView: View {
     @Bindable var coordinator: AppCoordinator
+    let showsDoneButton: Bool
     @Environment(\.dismiss) private var dismiss
 
     @State private var copiedLogs = false
     @State private var copyLogTriggerID = 0
 
     var body: some View {
-        NavigationStack {
-            List {
-                connectionSection
-                discoveredDonglesSection
-                handshakeSection
-                coreLocationSection
-                packetLogSection
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Dongle & Diagnostics")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+        List {
+            connectionSection
+            discoveredDonglesSection
+            handshakeSection
+            coreLocationSection
+            packetLogSection
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Dongle & Diagnostics")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
-            .task(id: copyLogTriggerID) {
-                guard copyLogTriggerID > 0 else { return }
-                copiedLogs = true
-                try? await Task.sleep(for: .seconds(1.5))
-                guard !Task.isCancelled else { return }
-                copiedLogs = false
-            }
+        }
+        .task(id: copyLogTriggerID) {
+            guard copyLogTriggerID > 0 else { return }
+            copiedLogs = true
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            copiedLogs = false
         }
     }
 
-    // MARK: - BLE Connection
-
     private var connectionSection: some View {
-        Section {
+        Section("BLE (FFF0)") {
             switch coordinator.bleManager.state {
             case .bluetoothUnavailable(let reason):
                 ContentUnavailableView {
@@ -89,14 +88,8 @@ struct DiagnosticsSheet: View {
                 }
                 .padding(.vertical, 4)
             }
-        } header: {
-            Text("BLE Control Plane (FFF0)")
-        } footer: {
-            Text("Unplug the USB-C dongle to restore native iOS GPS (no software reset opcode exists). By dongle firmware design, FFF0 BLE communication is unencrypted.")
         }
     }
-
-    // MARK: - Discovered Dongles (Manual Selection / Switching)
 
     @ViewBuilder
     private var discoveredDonglesSection: some View {
@@ -118,17 +111,10 @@ struct DiagnosticsSheet: View {
                                         .background(Color.green.opacity(0.15), in: .capsule)
                                 }
                             }
-                            HStack(spacing: 6) {
-                                if let rssi = dongle.rssi {
-                                    Text("\(rssi) dBm")
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                }
-                                if dongle.isWeakSignal {
-                                    Text("Weak signal — verify dongle")
-                                        .font(.caption2)
-                                        .foregroundStyle(.orange)
-                                }
+                            if let rssi = dongle.rssi {
+                                Text("\(rssi) dBm")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
                             }
                         }
 
@@ -146,17 +132,15 @@ struct DiagnosticsSheet: View {
         }
     }
 
-    // MARK: - Handshake Checklist
-
     private var handshakeSection: some View {
         let h = coordinator.bleManager.handshake
-        return Section("Handshake Sequence") {
-            stepRow("FFF1 Notify Subscribed", done: h.subscribedNotify)
-            stepRow("0xA0 UTC BCD Time Sync Sent", done: h.utcAuthSent)
-            stepRow("0xA1 / 0xAA Auth Challenge Handled", done: h.challengeHandled)
-            stepRow("0xD5 Hardware Ready Received", done: h.readyReceived)
-            stepRow("0xE1 Open Memory Mode Sent", done: h.openMemorySent)
-            stepRow("0xE2 Memory Mode ACK Received", done: h.memoryAckReceived)
+        return Section("Handshake") {
+            stepRow("FFF1 Notify", done: h.subscribedNotify)
+            stepRow("0xA0 UTC Sync", done: h.utcAuthSent)
+            stepRow("0xA1 / 0xAA Auth", done: h.challengeHandled)
+            stepRow("0xD5 Ready", done: h.readyReceived)
+            stepRow("0xE1 Memory Mode", done: h.openMemorySent)
+            stepRow("0xE2 ACK", done: h.memoryAckReceived)
         }
     }
 
@@ -169,11 +153,9 @@ struct DiagnosticsSheet: View {
         }
     }
 
-    // MARK: - CoreLocation Verification
-
     private var coreLocationSection: some View {
         let loc = coordinator.locationMonitor
-        return Section("CoreLocation Verification") {
+        return Section("CoreLocation") {
             if loc.authorizationStatus == .denied || loc.authorizationStatus == .restricted {
                 HStack {
                     Label("Location Permission Denied", systemImage: "location.slash")
@@ -193,31 +175,14 @@ struct DiagnosticsSheet: View {
                         .font(.subheadline.monospaced())
                         .foregroundStyle(loc.isProducedByAccessory ? .green : .secondary)
                 }
-                LabeledContent("isSimulatedBySoftware") {
-                    Text(loc.isSimulatedBySoftware ? String(localized: "Yes") : String(localized: "No"))
-                        .font(.subheadline.monospaced())
-                        .foregroundStyle(.secondary)
-                }
-
                 if let coord = loc.currentCoordinate {
                     LabeledContent("Reported WGS-84", value: coord.formattedDecimal)
                         .font(.footnote.monospacedDigit())
-                } else {
-                    Text("Waiting for CoreLocation fix…")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
-
                 if let alt = loc.altitudeMeters {
                     LabeledContent("Reported Altitude", value: String(format: "%.1f m", alt))
                         .font(.footnote.monospacedDigit())
                 }
-
-                if let acc = loc.horizontalAccuracy {
-                    LabeledContent("Horizontal Accuracy", value: String(format: "±%.1f m", acc))
-                        .font(.footnote.monospacedDigit())
-                }
-
                 if let locked = coordinator.lockedWGS84,
                    let delta = loc.distanceMeters(to: locked) {
                     LabeledContent("Offset from Target", value: String(format: "%.1f m", delta))
@@ -228,12 +193,10 @@ struct DiagnosticsSheet: View {
         }
     }
 
-    // MARK: - Packet Hex Log
-
     private var packetLogSection: some View {
         Section {
             if coordinator.bleManager.packetLog.isEmpty {
-                Text("No BLE traffic captured yet.")
+                Text("No BLE traffic")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
@@ -269,7 +232,7 @@ struct DiagnosticsSheet: View {
             }
         } header: {
             HStack {
-                Text("Raw TX / RX Hex Log (\(coordinator.bleManager.packetLog.count))")
+                Text("Hex Log (\(coordinator.bleManager.packetLog.count))")
                 Spacer()
                 if !coordinator.bleManager.packetLog.isEmpty {
                     Button(copiedLogs ? String(localized: "Copied") : String(localized: "Copy")) {

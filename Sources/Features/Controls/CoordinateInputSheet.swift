@@ -36,9 +36,9 @@ struct CoordinateInputSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                Section("Coordinates") {
                     HStack(spacing: 8) {
-                        TextField("e.g. 39.908722, 116.397499 or 37°20'04.6\"N 122°00'32.8\"W", text: $coordinateText)
+                        TextField("39.908722, 116.397499", text: $coordinateText)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .font(.body.monospacedDigit())
@@ -59,14 +59,10 @@ struct CoordinateInputSheet: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                } header: {
-                    Text("Coordinates (Offline Parser)")
-                } footer: {
-                    Text("Supports decimal degrees, degrees-minutes, and DMS formats with zero network access.")
                 }
 
-                Section {
-                    TextField("Current: \(String(format: "%.1f", coordinator.targetAltitudeMeters)) m", text: $altitudeText)
+                Section("Altitude (m)") {
+                    TextField(String(format: "%.1f", coordinator.targetAltitudeMeters), text: $altitudeText)
                         .keyboardType(.numbersAndPunctuation)
                         .font(.body.monospacedDigit())
 
@@ -75,27 +71,21 @@ struct CoordinateInputSheet: View {
                             .font(.footnote)
                             .foregroundStyle(.orange)
                     }
-                } header: {
-                    Text("Optional Altitude (meters)")
                 }
 
                 if let parsed = parsedCoordinate {
-                    let previewWGS = datum == .wgs84 ? parsed : CoordinateTransform.gcj02ToWgs84(parsed)
-                    Section("Parsed WGS-84 Target") {
+                    let previewWGS = datum == .wgs84 ? parsed : CoordinateTransform.gcj02ToWgs84(parsed, mode: .forceGCJ02)
+                    Section("WGS-84") {
                         LabeledContent("Decimal", value: previewWGS.formattedDecimal)
                             .font(.footnote.monospacedDigit())
                         LabeledContent("Hemisphere", value: previewWGS.formattedHemisphere)
                             .font(.footnote.monospacedDigit())
-                        LabeledContent("Wire Payload", value: GTPlusProtocol.formatWGSString(
-                            latitude: previewWGS.latitude,
-                            longitude: previewWGS.longitude
-                        ))
-                        .font(.caption.monospaced())
 
                         if coordinator.bleManager.state.isReady {
                             Button {
                                 coordinator.focus(onInput: parsed, datum: datum, altitudeMeters: parsedAltitude)
                                 coordinator.lockTargetLocation()
+                                coordinator.selectedTab = .map
                                 dismiss()
                             } label: {
                                 Label("Move & Lock", systemImage: "lock.fill")
@@ -122,6 +112,7 @@ struct CoordinateInputSheet: View {
                     Button("Move Map") {
                         guard let parsed = parsedCoordinate, !hasInvalidAltitudeInput else { return }
                         coordinator.focus(onInput: parsed, datum: datum, altitudeMeters: parsedAltitude)
+                        coordinator.selectedTab = .map
                         dismiss()
                     }
                     .disabled(!canSubmit)

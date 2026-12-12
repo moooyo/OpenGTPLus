@@ -6,7 +6,7 @@ struct OpenGTPlusApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MapWorkspaceView(coordinator: coordinator)
+            RootTabView(coordinator: coordinator)
                 .task {
                     coordinator.startServices()
                 }

@@ -5,7 +5,9 @@ import SwiftUI
 
 struct MapWorkspaceView: View {
     @Bindable var coordinator: AppCoordinator
-    @Namespace private var zoomNamespace
+    let zoomNamespace: Namespace.ID
+
+    private let altitudePresets: [Double] = [0, 45, 72, 200, 500]
 
     private var isBluetoothUnavailable: Bool {
         if case .bluetoothUnavailable = coordinator.bleManager.state { return true }
@@ -61,11 +63,14 @@ struct MapWorkspaceView: View {
                 ReticleStatusOverlay(coordinator: coordinator)
             }
             .safeAreaInset(edge: .bottom) {
-                FloatingMapDock(
-                    coordinator: coordinator,
-                    zoomNamespace: zoomNamespace
-                )
+                if coordinator.isAltitudePanelExpanded {
+                    floatingAltitudeCard
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 8)
+                        .transition(.scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(.smooth(duration: 0.25), value: coordinator.isAltitudePanelExpanded)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     DongleStatusPill(
@@ -105,27 +110,66 @@ struct MapWorkspaceView: View {
             }
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         }
-        .sheet(item: $coordinator.activeModal) { modal in
-            switch modal {
-            case .diagnostics:
-                DiagnosticsSheet(coordinator: coordinator)
-                    .navigationTransition(.zoom(sourceID: "dongle-status", in: zoomNamespace))
-            case .placeSearch:
-                PlaceSearchSheet(coordinator: coordinator)
-                    .navigationTransition(.zoom(sourceID: "place-search", in: zoomNamespace))
-            case .favorites:
-                FavoritesSheet(coordinator: coordinator)
-                    .navigationTransition(.zoom(sourceID: "favorites-sheet", in: zoomNamespace))
-            case .coordinateInput:
-                CoordinateInputSheet(coordinator: coordinator)
-                    .presentationDetents([.medium, .large])
+    }
+
+    private var floatingAltitudeCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Label("Altitude", systemImage: "mountain.2.fill")
+                    .font(.subheadline.weight(.semibold))
+
+                Spacer(minLength: 4)
+
+                Text(String(format: "%.1f m", coordinator.targetAltitudeMeters))
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                Button("Send") {
+                    coordinator.sendAltitudeOnly()
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(!coordinator.bleManager.state.isReady)
+
+                Button {
+                    withAnimation(.smooth(duration: 0.25)) {
+                        coordinator.isAltitudePanelExpanded = false
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .accessibilityLabel("Close altitude controls")
+            }
+
+            Slider(value: $coordinator.targetAltitudeMeters, in: -50...3000, step: 1) {
+                Text("Altitude")
+            }
+            .accessibilityValue(String(format: "%.1f m", coordinator.targetAltitudeMeters))
+
+            HStack(spacing: 6) {
+                ForEach(altitudePresets, id: \.self) { value in
+                    let isSelected = abs(coordinator.targetAltitudeMeters - value) < 0.5
+                    Button("\(Int(value))m") {
+                        coordinator.targetAltitudeMeters = value
+                    }
+                    .font(.caption.monospacedDigit().weight(isSelected ? .semibold : .medium))
+                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.glass)
+                    .tint(isSelected ? .accentColor : nil)
+                    .controlSize(.small)
+                }
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
     }
 }
 
-/// Isolates high-frequency `mapCenterDisplayCoordinate` reads so continuous panning
-/// does not invalidate `MapWorkspaceView`'s Map, markers, or toolbar.
 private struct ReticleStatusOverlay: View {
     let coordinator: AppCoordinator
 
