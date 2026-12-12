@@ -236,3 +236,24 @@ See `reference/GTPlusProtocol.swift` for a complete, ready-to-use Swift implemen
 [4.00s] <<< RX FFF1 (7B):  ff 55 05 bd 00 00 16   // 0xBD success (0x00)
 [4.41s] TX [0xBE]   (9B):  ff 55 07 be 37 32 2e 30 e0
 ```
+
+## 8. Hardware Debugging & Log Analysis Checklist
+
+When troubleshooting physical dongle sessions using the TX/RX hex log from **Settings → Dongle & Diagnostics**:
+
+1. **Verify healthy handshake & lock order:**
+   - Confirm `FFF1` notifications become active, followed by `0xD5` ready (may arrive immediately on subscribe) → `TX 0xE1` (`ff 55 04 e1 01 3a`) → `RX 0xE2` (`ff 55 04 e2 01 3b`).
+   - Confirm `TX 0xA0` (19B) → `RX 0xA1` (19B challenge) → `TX 0xAA` (16B response).
+   - Confirm `TX 0xBC` (41B `$WGS:...*`) receives `RX 0xBD` with `bytes[5] == 0x00` (`ff 55 05 bd 00 00 16`). Absence of `RX 0xBF` after `TX 0xBE` is expected on `Accessory-EE0B`.
+2. **Stuck on `Scanning for FFF0…`:**
+   - Verify the dongle is plugged directly into an iPhone USB-C port (macOS USB-C ports do not power the dongle).
+   - If switching dongles, tap **Forget** on the pinned dongle in Diagnostics; if RSSI is weaker than `-65 dBm`, select the dongle manually under **Discovered Dongles**.
+3. **Auth timeout or `0xCF` error frame (`bytes[4]`):**
+   - `0x01`: Phone does not support this accessory.
+   - `0x02`: MFi chip read failed — unplug and re-seat the USB-C connector firmly.
+   - `0x03`: iAP interface open failed — unlock the iPhone and re-plug the dongle.
+   - `0x04`: Checksum verification failed — inspect frame `LEN` and low-8-bit CRC sum.
+4. **`0xBD` reports `0x00` but system GPS does not move or shows a 300–600 m offset:**
+   - Check `CoreLocation → isProducedByAccessory` in Diagnostics; if `false`, re-plug the USB-C dongle to re-establish the wired iAP2 location channel and verify `0xE1`/`0xE2` succeeded.
+   - For a 300–600 m offset near Mainland China / SAR / neighboring borders, check **Settings → Coordinate Datum** (`Automatic` applies the Mainland China polygon excluding Hong Kong, Macau, Taiwan, Korea, Japan, and Southeast Asia; temporarily override with `Force GCJ-02` or `Force WGS-84` if needed).
+
