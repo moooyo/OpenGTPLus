@@ -1,0 +1,38 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSBluetoothAlwaysUsageDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenGTPlus uses Bluetooth Low Energy locally to communicate with your GTPlus / MapMX USB-C GPS dongle."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenGTPlus 仅在本地通过低功耗蓝牙（BLE）与你的 GTPlus / MapMX USB-C GPS 配件通信，不会上传任何数据。"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenGTPlus uses CoreLocation locally to center the map and verify that iOS is receiving fixes from your GPS dongle."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenGTPlus 仅在本地使用定位服务以对齐地图视野，并验证 iOS 是否已接收到外接 GPS 配件的位置数据。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -12,6 +12,14 @@ public enum MapStyleChoice: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 
+    public var localizedTitle: String {
+        switch self {
+        case .standard: return String(localized: "Standard")
+        case .imagery: return String(localized: "Satellite")
+        case .hybrid: return String(localized: "Hybrid")
+        }
+    }
+
     public var systemImage: String {
         switch self {
         case .standard: return "map"

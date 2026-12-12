@@ -42,32 +42,34 @@ public final class FavoritesStore {
     public private(set) var favorites: [SavedLocation] = []
 
     /// Built-in offline verification presets anchored to `Accessory-EE0B` captures.
-    public let presets: [SavedLocation] = [
-        SavedLocation(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
-            name: "Tiananmen Square",
-            note: "Beijing · Hardware capture #1",
-            wgs84: GeoCoordinate(latitude: 39.908722, longitude: 116.397499),
-            altitudeMeters: 45.0,
-            isPreset: true
-        ),
-        SavedLocation(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
-            name: "Apple Park",
-            note: "Cupertino · Hardware capture #2",
-            wgs84: GeoCoordinate(latitude: 37.334606, longitude: -122.009102),
-            altitudeMeters: 72.0,
-            isPreset: true
-        ),
-        SavedLocation(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
-            name: "Tokyo Tower",
-            note: "Minato, Tokyo",
-            wgs84: GeoCoordinate(latitude: 35.658581, longitude: 139.745433),
-            altitudeMeters: 20.0,
-            isPreset: true
-        )
-    ]
+    public var presets: [SavedLocation] {
+        [
+            SavedLocation(
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+                name: String(localized: "Tiananmen Square"),
+                note: String(localized: "Beijing · Hardware capture #1"),
+                wgs84: GeoCoordinate(latitude: 39.908722, longitude: 116.397499),
+                altitudeMeters: 45.0,
+                isPreset: true
+            ),
+            SavedLocation(
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
+                name: String(localized: "Apple Park"),
+                note: String(localized: "Cupertino · Hardware capture #2"),
+                wgs84: GeoCoordinate(latitude: 37.334606, longitude: -122.009102),
+                altitudeMeters: 72.0,
+                isPreset: true
+            ),
+            SavedLocation(
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
+                name: String(localized: "Tokyo Tower"),
+                note: String(localized: "Minato, Tokyo"),
+                wgs84: GeoCoordinate(latitude: 35.658581, longitude: 139.745433),
+                altitudeMeters: 20.0,
+                isPreset: true
+            )
+        ]
+    }
 
     private let fileURL: URL
 

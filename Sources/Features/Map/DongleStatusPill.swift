@@ -67,19 +67,19 @@ struct DongleStatusPill: View {
     private var primaryTitle: String {
         switch connectionState {
         case .bluetoothUnavailable:
-            return "Bluetooth Off"
+            return String(localized: "Bluetooth Off")
         case .idle:
-            return "Disconnected"
+            return String(localized: "Disconnected")
         case .scanning:
-            return "Scanning…"
+            return String(localized: "Scanning…")
         case .connecting(let name):
-            return "Connecting \(name)…"
+            return String(localized: "Connecting \(name)…")
         case .handshaking(let name):
-            return "Auth \(name)…"
+            return String(localized: "Auth \(name)…")
         case .ready(let name):
             return name
         case .error:
-            return "BLE Error"
+            return String(localized: "BLE Error")
         }
     }
 }

@@ -6,7 +6,7 @@ import SwiftUI
 struct MapWorkspaceView: View {
     @Bindable var coordinator: AppCoordinator
 
-    @State private var sheetDetent: PresentationDetent = .height(156)
+    @State private var sheetDetent: PresentationDetent = LocationControlSheet.compactDetent
     @Namespace private var zoomNamespace
 
     private var isPersistentSheetPresented: Binding<Bool> {
@@ -88,7 +88,7 @@ struct MapWorkspaceView: View {
                     Menu {
                         Picker("Map Style", selection: $coordinator.mapStyleChoice) {
                             ForEach(MapStyleChoice.allCases) { choice in
-                                Label(choice.rawValue, systemImage: choice.systemImage)
+                                Label(choice.localizedTitle, systemImage: choice.systemImage)
                                     .tag(choice)
                             }
                         }
@@ -114,7 +114,7 @@ struct MapWorkspaceView: View {
                 coordinator: coordinator,
                 selectedDetent: $sheetDetent
             )
-            .presentationDetents([.height(156), .medium, .large], selection: $sheetDetent)
+            .presentationDetents([LocationControlSheet.compactDetent, .medium, .large], selection: $sheetDetent)
             .presentationDragIndicator(.visible)
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             .interactiveDismissDisabled()

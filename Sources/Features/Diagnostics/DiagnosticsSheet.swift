@@ -82,7 +82,7 @@ struct DiagnosticsSheet: View {
         }
     }
 
-    private func stepRow(_ title: String, done: Bool) -> some View {
+    private func stepRow(_ title: LocalizedStringKey, done: Bool) -> some View {
         HStack {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(done ? Color.green : Color.secondary)
@@ -97,12 +97,12 @@ struct DiagnosticsSheet: View {
         let loc = coordinator.locationMonitor
         return Section("CoreLocation Verification") {
             LabeledContent("isProducedByAccessory") {
-                Text(loc.isProducedByAccessory ? "true (Hardware GPS)" : "false")
+                Text(loc.isProducedByAccessory ? String(localized: "Yes (Hardware GPS)") : String(localized: "No"))
                     .font(.subheadline.monospaced())
                     .foregroundStyle(loc.isProducedByAccessory ? .green : .secondary)
             }
             LabeledContent("isSimulatedBySoftware") {
-                Text(loc.isSimulatedBySoftware ? "true" : "false")
+                Text(loc.isSimulatedBySoftware ? String(localized: "Yes") : String(localized: "No"))
                     .font(.subheadline.monospaced())
                     .foregroundStyle(.secondary)
             }
@@ -179,7 +179,7 @@ struct DiagnosticsSheet: View {
                 Text("Raw TX / RX Hex Log (\(coordinator.bleManager.packetLog.count))")
                 Spacer()
                 if !coordinator.bleManager.packetLog.isEmpty {
-                    Button(copiedLogs ? "Copied" : "Copy") {
+                    Button(copiedLogs ? String(localized: "Copied") : String(localized: "Copy")) {
                         UIPasteboard.general.string = coordinator.bleManager.exportLogText()
                         copiedLogs = true
                         Task {
@@ -201,12 +201,12 @@ struct DiagnosticsSheet: View {
     private var statusDescription: String {
         switch coordinator.bleManager.state {
         case .bluetoothUnavailable(let msg): return msg
-        case .idle: return "Idle"
-        case .scanning: return "Scanning for FFF0…"
-        case .connecting(let name): return "Connecting to \(name)…"
-        case .handshaking(let name): return "Handshaking with \(name)…"
-        case .ready(let name): return "Ready (\(name))"
-        case .error(let msg): return "Error: \(msg)"
+        case .idle: return String(localized: "Idle")
+        case .scanning: return String(localized: "Scanning for FFF0…")
+        case .connecting(let name): return String(localized: "Connecting to \(name)…")
+        case .handshaking(let name): return String(localized: "Handshaking with \(name)…")
+        case .ready(let name): return String(localized: "Ready (\(name))")
+        case .error(let msg): return String(localized: "Error: \(msg)")
         }
     }
 

@@ -1,5 +1,6 @@
 import GTPlusCore
 import SwiftUI
+import UIKit
 
 struct LocationControlSheet: View {
     @Bindable var coordinator: AppCoordinator
@@ -9,10 +10,10 @@ struct LocationControlSheet: View {
     @State private var showSaveAlert = false
     @State private var newSpotName = ""
     @State private var newSpotNote = ""
+    @State private var copiedTarget = false
+    @State private var feedbackCounter = 0
 
-    private var isCompact: Bool {
-        selectedDetent == .height(156)
-    }
+    static let compactDetent: PresentationDetent = .height(132)
 
     private var isSending: Bool {
         if case .sending = coordinator.bleManager.lockStatus { return true }
@@ -22,11 +23,11 @@ struct LocationControlSheet: View {
     private var lockButtonTitle: String {
         switch coordinator.bleManager.lockStatus {
         case .sending:
-            return "Locking…"
+            return String(localized: "Locking…")
         case .locked:
-            return "Update Locked GPS"
+            return String(localized: "Update Locked GPS")
         case .idle, .failed:
-            return "Lock Location"
+            return String(localized: "Lock Location")
         }
     }
 
@@ -42,54 +43,15 @@ struct LocationControlSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                compactHeader
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 10)
-
-                if !isCompact {
-                    Divider()
-                        .opacity(0.4)
-
-                    if selectedDetent == .medium {
-                        ScrollView {
-                            VStack(spacing: 14) {
-                                AltitudeControlView(coordinator: coordinator)
-                                quickFavoritesStrip
-                            }
-                            .padding(16)
-                        }
-                        .scrollEdgeEffectStyle(.soft, for: .top)
-                    } else {
-                        VStack(spacing: 0) {
-                            AltitudeControlView(coordinator: coordinator)
-                                .padding(.horizontal, 16)
-                                .padding(.top, 12)
-                                .padding(.bottom, 4)
-
-                            FavoritesListView(
-                                coordinator: coordinator,
-                                searchText: $searchText
-                            ) {
-                                withAnimation(.smooth) {
-                                    selectedDetent = .height(156)
-                                }
-                            }
-                        }
-                    }
-                }
+        Group {
+            if selectedDetent == .large {
+                largeDetentBody
+            } else {
+                compactAndMediumBody
             }
-            .searchable(
-                text: $searchText,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Filter saved spots or paste lat, lon"
-            )
-            .navigationBarHidden(selectedDetent != .large)
-            .navigationTitle("Target & Favorites")
-            .navigationBarTitleDisplayMode(.inline)
         }
+        .animation(.smooth(duration: 0.25), value: selectedDetent)
+        .sensoryFeedback(.selection, trigger: feedbackCounter)
         .sheet(isPresented: $coordinator.showCoordinateInputSheet) {
             CoordinateInputSheet(coordinator: coordinator)
                 .presentationDetents([.medium, .large])
@@ -105,6 +67,7 @@ struct LocationControlSheet: View {
                 coordinator.saveCurrentTarget(name: newSpotName, note: newSpotNote)
                 newSpotName = ""
                 newSpotNote = ""
+                feedbackCounter += 1
             }
             Button("Cancel", role: .cancel) {
                 newSpotName = ""
@@ -115,41 +78,113 @@ struct LocationControlSheet: View {
         }
     }
 
+    // MARK: - Compact (~148pt) & Medium (~45%)
+
+    private var compactAndMediumBody: some View {
+        VStack(spacing: 0) {
+            compactHeader
+                .padding(.horizontal, 16)
+                .padding(.top, 18)
+                .padding(.bottom, selectedDetent == Self.compactDetent ? 12 : 12)
+
+            if selectedDetent == .medium {
+                Divider()
+                    .opacity(0.35)
+
+                ScrollView {
+                    VStack(spacing: 12) {
+                        quickFavoritesStrip
+                        AltitudeControlView(coordinator: coordinator)
+                        coordinateSummaryCard
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                }
+                .scrollEdgeEffectStyle(.soft, for: .top)
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    // MARK: - Large (100% Searchable Favorites & Presets)
+
+    private var largeDetentBody: some View {
+        NavigationStack {
+            FavoritesListView(
+                coordinator: coordinator,
+                searchText: $searchText
+            ) {
+                withAnimation(.smooth) {
+                    selectedDetent = Self.compactDetent
+                }
+            }
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Filter saved spots or paste lat, lon"
+            )
+            .navigationTitle("Target & Favorites")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        coordinator.showCoordinateInputSheet = true
+                    } label: {
+                        Label("Enter Coordinates", systemImage: "number")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation(.smooth) {
+                            selectedDetent = Self.compactDetent
+                        }
+                    } label: {
+                        Label("Back to Map", systemImage: "chevron.down")
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Compact Header
 
     private var compactHeader: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(coordinator.targetWGS84.formattedHemisphere)
-                        .font(.headline.monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+        VStack(alignment: .leading, spacing: 11) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(coordinator.targetWGS84.formattedHemisphere)
+                    .font(.headline.monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
 
-                    HStack(spacing: 8) {
-                        if coordinator.isChinaDatumConversionActive {
-                            Text("GCJ-02 → WGS-84")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.orange)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.orange.opacity(0.14), in: .capsule)
-                        }
-
-                        Text(String(format: "%.0f m", coordinator.targetAltitudeMeters))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-
-                        statusSubtitle
+                HStack(spacing: 6) {
+                    if coordinator.isChinaDatumConversionActive {
+                        Text("GCJ-02 → WGS-84")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.14), in: .capsule)
+                            .fixedSize()
                     }
-                }
 
-                Spacer(minLength: 8)
+                    Text(String(format: "%.0f m", coordinator.targetAltitudeMeters))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+
+                    Text("·")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+
+                    statusSubtitle
+                }
             }
 
             HStack(spacing: 10) {
                 // Sole .glassProminent CTA following Liquid Glass visual hierarchy rules.
                 Button {
+                    feedbackCounter += 1
                     coordinator.lockTargetLocation()
                 } label: {
                     HStack(spacing: 6) {
@@ -161,6 +196,7 @@ struct LocationControlSheet: View {
                         }
                         Text(lockButtonTitle)
                             .fontWeight(.semibold)
+                            .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -201,9 +237,10 @@ struct LocationControlSheet: View {
     private var statusSubtitle: some View {
         switch coordinator.bleManager.lockStatus {
         case .locked:
-            Text(coordinator.isAccessoryVerified ? "Verified by iOS" : "ACK 0xBD OK")
+            Text(coordinator.isAccessoryVerified ? String(localized: "Verified by iOS") : String(localized: "ACK 0xBD OK"))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.green)
+                .lineLimit(1)
         case .failed(let message):
             Text(message)
                 .font(.caption)
@@ -213,47 +250,116 @@ struct LocationControlSheet: View {
             Text("Sending 0xBC…")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
         case .idle:
-            if !coordinator.bleManager.state.isReady {
+            if coordinator.bleManager.state.isReady {
+                Text("Dongle ready")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+                    .lineLimit(1)
+            } else {
                 Text("Plug in dongle to lock")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
     }
 
-    // MARK: - Medium Detent Quick Strip
+    // MARK: - Medium Detent Cards
 
     private var quickFavoritesStrip: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Quick Jump")
+                Label("Quick Jump", systemImage: "star.fill")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Button("All & Search") {
+                Button {
                     withAnimation(.smooth) {
                         selectedDetent = .large
                     }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("All & Search")
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .font(.caption.weight(.semibold))
                 }
-                .font(.caption.weight(.medium))
             }
 
             let spots = Array((coordinator.favoritesStore.favorites + coordinator.favoritesStore.presets).prefix(6))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(spots) { spot in
+                        let isNear = CoordinateTransform.distanceMeters(from: spot.wgs84, to: coordinator.targetWGS84) < 25.0
                         Button {
+                            feedbackCounter += 1
                             coordinator.focus(onFavorite: spot)
                         } label: {
-                            Label(spot.name, systemImage: spot.isPreset ? "mappin" : "star.fill")
-                                .font(.caption.weight(.medium))
+                            Label(
+                                spot.name,
+                                systemImage: isNear ? "checkmark.circle.fill" : (spot.isPreset ? "mappin" : "star.fill")
+                            )
+                            .font(.caption.weight(.medium))
                         }
                         .buttonStyle(.glass)
+                        .tint(isNear ? .accentColor : nil)
                         .controlSize(.small)
                     }
                 }
                 .padding(.vertical, 2)
             }
+        }
+        .padding(14)
+        .background(
+            Color.primary.opacity(0.05),
+            in: ConcentricRectangle(corners: .concentric, isUniform: true)
+        )
+    }
+
+    private var coordinateSummaryCard: some View {
+        let wgs = coordinator.targetWGS84
+        let wire = GTPlusProtocol.formatWGSString(latitude: wgs.latitude, longitude: wgs.longitude)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Target Coordinates", systemImage: "scope")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Button(copiedTarget ? String(localized: "Copied") : String(localized: "Copy")) {
+                    UIPasteboard.general.string = wgs.formattedDecimal
+                    copiedTarget = true
+                    feedbackCounter += 1
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        copiedTarget = false
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.glass)
+                .controlSize(.small)
+            }
+
+            LabeledContent("WGS-84") {
+                Text(wgs.formattedDecimal)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            .font(.caption)
+
+            if coordinator.isChinaDatumConversionActive {
+                LabeledContent("Map (GCJ-02)") {
+                    Text(coordinator.mapCenterDisplayCoordinate.formattedDecimal)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .font(.caption)
+            }
+
+            Text(wire)
+                .font(.caption2.monospaced())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .padding(14)
         .background(
@@ -283,13 +389,13 @@ private struct RestoreRealGPSSheet: View {
                     .foregroundStyle(isRestored ? Color.green : Color.accentColor)
                     .contentTransition(.symbolEffect(.replace))
 
-                Text(isRestored ? "Real GPS Restored" : "Unplug USB-C Dongle")
+                Text(isRestored ? String(localized: "Real GPS Restored") : String(localized: "Unplug USB-C Dongle"))
                     .font(.title2.bold())
 
                 Text(
                     isRestored
-                        ? "The dongle has disconnected and iOS is back to using native location sources."
-                        : "GTPlus / MapMX hardware has no software reset opcode. Unplug the USB-C dongle from your iPhone to immediately restore native iOS GPS."
+                        ? String(localized: "The dongle has disconnected and iOS is back to using native location sources.")
+                        : String(localized: "GTPlus / MapMX hardware has no software reset opcode. Unplug the USB-C dongle from your iPhone to immediately restore native iOS GPS.")
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -298,11 +404,11 @@ private struct RestoreRealGPSSheet: View {
 
                 VStack(spacing: 8) {
                     LabeledContent("BLE Connection") {
-                        Text(coordinator.bleManager.state.connectedDeviceName ?? "Disconnected")
+                        Text(coordinator.bleManager.state.connectedDeviceName ?? String(localized: "Disconnected"))
                             .foregroundStyle(coordinator.bleManager.state.isConnectedOrHandshaking ? .orange : .green)
                     }
                     LabeledContent("iOS Accessory GPS") {
-                        Text(coordinator.isAccessoryVerified ? "Active" : "Inactive")
+                        Text(coordinator.isAccessoryVerified ? String(localized: "Active") : String(localized: "Inactive"))
                             .foregroundStyle(coordinator.isAccessoryVerified ? .orange : .green)
                     }
                 }

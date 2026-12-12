@@ -1,6 +1,7 @@
 name: OpenGTPlus
 options:
   bundleIdPrefix: com.opengtplus
+  developmentLanguage: en
   deploymentTarget:
     iOS: "27.0"
   xcodeVersion: "27.2"

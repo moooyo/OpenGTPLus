@@ -75,9 +75,9 @@ flowchart LR
     end
 
     subgraph BottomSheet["Persistent Liquid Glass Control Sheet (3 Detents)"]
-        Compact["Compact (~148pt)<br/>Target Coords · Altitude · Primary Lock CTA (.glassProminent)"]
-        Medium["Medium (~45%)<br/>Altitude Slider & Presets · Coordinate Entry · Quick Favorites"]
-        Large["Large (100%)<br/>Offline .searchable (Favorites / Presets / Coord Parse) + .reorderable()"]
+        Compact["Compact (~132pt)<br/>Target Coords · Altitude · Primary Lock CTA (.glassProminent)"]
+        Medium["Medium (~45%)<br/>Quick Jump Chips · Altitude Slider & Presets · Target Datum & Wire Preview"]
+        Large["Large (100%)<br/>Full-Height Offline .searchable (Favorites / Presets / Coord Parse) + .reorderable()"]
     end
 
     subgraph ZoomSheets["Zoom-Transitioned Native Sheets (.navigationTransition .zoom)"]
@@ -96,7 +96,7 @@ flowchart LR
 - **Map Canvas:** Native SwiftUI `Map` (never a `UIViewRepresentable` `MKMapView` wrapper) with `MapReader`, `.onMapCameraChange`, and `.mapControls` (`MapUserLocationButton`, `MapCompass`, `MapPitchToggle`, `MapScaleView`) so system map controls adopt Liquid Glass and safe-area margins automatically.
 - **Morphing Status Capsule:** `GlassEffectContainer` wrapping `.glassEffect(.regular.interactive(), in: .capsule)` with `.glassEffectID` transitions across scanning, handshake, connected (`Accessory-EE0B`), and accessory-verified (`isProducedByAccessory == true`) states.
 - **Top Toolbar:** `NavigationStack` with `.toolbar` using `.topBarPinnedTrailing` (iOS 27) and `ToolbarSpacer(.fixed)` for map style switching (standard / imagery / hybrid) and reconnect triggers.
-- **Persistent Control Sheet:** `.sheet` with `.interactiveDismissDisabled()`, `.presentationDetents([.height(148), .medium, .large])`, and `.presentationBackgroundInteraction(.enabled(upThrough: .medium))`, letting iOS render a floating Liquid Glass sheet while keeping the map draggable at compact and medium heights.
+- **Persistent Control Sheet:** `.sheet` with `.interactiveDismissDisabled()`, `.presentationDetents([.height(132), .medium, .large])`, and `.presentationBackgroundInteraction(.enabled(upThrough: .medium))`, letting iOS render a floating Liquid Glass sheet while keeping the map draggable at compact and medium heights.
 - **Visual Hierarchy & Geometry:** Reserve `.buttonStyle(.glassProminent)` with semantic `.tint` solely for the primary **Lock Location** CTA; use `.buttonStyle(.glass)` for secondary controls. Align nested container geometry with `ConcentricRectangle` and preserve default `.scrollEdgeEffectStyle(.soft, for: .top)` on scrolling lists.
 - **Offline Favorites & Search:** Native `.searchable` inside the sheet filters saved spots, built-in hardware verification presets (Tiananmen Square, Apple Park), and parses pasted decimal/DMS coordinates locally — never calling `MKLocalSearch`. Saved spots use iOS 27 `.reorderable()` and native `.swipeActions`.
 - **Zoom Transitions & Empty/Error States:** `DongleStatusPill` acts as `.matchedTransitionSource` opening `DiagnosticsSheet` via `.navigationTransition(.zoom(sourceID:in:))`. Bluetooth off, permission denied, auth timeout, and empty lists use native `ContentUnavailableView` and `confirmationDialog`/`alert`.

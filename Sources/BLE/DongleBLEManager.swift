@@ -124,7 +124,7 @@ public final class DongleBLEManager {
         guard let peripheral = activePeripheral,
               let writeChar = writeCharacteristic,
               handshake.isReadyForLocation else {
-            lockStatus = .failed("Dongle is not ready yet")
+            lockStatus = .failed(String(localized: "Dongle is not ready yet"))
             return
         }
 
@@ -210,10 +210,10 @@ public final class DongleBLEManager {
     }
 
     fileprivate func handleDidFailToConnect(_ peripheral: CBPeripheral, error: Error?) {
-        let reason = error?.localizedDescription ?? "Unknown connection failure"
+        let reason = error?.localizedDescription ?? String(localized: "Unknown connection failure")
         appendSystemLog("Failed to connect: \(reason)")
         resetPeripheralSession()
-        state = .error("Connect failed: \(reason)")
+        state = .error(String(localized: "Connect failed: \(reason)"))
     }
 
     fileprivate func handleDidDisconnect(_ peripheral: CBPeripheral, error: Error?) {
@@ -235,11 +235,12 @@ public final class DongleBLEManager {
 
     fileprivate func handleDidDiscoverServices(_ peripheral: CBPeripheral, error: Error?) {
         if let error {
-            failHandshake("Service discovery failed: \(error.localizedDescription)")
+            let reason = error.localizedDescription
+            failHandshake(String(localized: "Service discovery failed: \(reason)"))
             return
         }
         guard let service = peripheral.services?.first(where: { $0.uuid == serviceUUID }) else {
-            failHandshake("GATT service FFF0 not found")
+            failHandshake(String(localized: "GATT service FFF0 not found"))
             return
         }
         appendSystemLog("Discovered FFF0; discovering FFF1 & FFF2")
@@ -248,7 +249,8 @@ public final class DongleBLEManager {
 
     fileprivate func handleDidDiscoverCharacteristics(_ peripheral: CBPeripheral, service: CBService, error: Error?) {
         if let error {
-            failHandshake("Characteristic discovery failed: \(error.localizedDescription)")
+            let reason = error.localizedDescription
+            failHandshake(String(localized: "Characteristic discovery failed: \(reason)"))
             return
         }
         for characteristic in service.characteristics ?? [] {
@@ -259,7 +261,7 @@ public final class DongleBLEManager {
             }
         }
         guard let notifyChar = notifyCharacteristic, let writeChar = writeCharacteristic else {
-            failHandshake("Missing FFF1 or FFF2 characteristic")
+            failHandshake(String(localized: "Missing FFF1 or FFF2 characteristic"))
             return
         }
 
@@ -275,7 +277,8 @@ public final class DongleBLEManager {
 
     fileprivate func handleDidUpdateNotificationState(_ peripheral: CBPeripheral, characteristic: CBCharacteristic, error: Error?) {
         if let error {
-            failHandshake("Notify enable failed: \(error.localizedDescription)")
+            let reason = error.localizedDescription
+            failHandshake(String(localized: "Notify enable failed: \(reason)"))
             return
         }
         if characteristic.uuid == notifyUUID && characteristic.isNotifying {
@@ -332,7 +335,8 @@ public final class DongleBLEManager {
             } else if success {
                 lockStatus = .idle
             } else {
-                lockStatus = .failed(String(format: "Dongle rejected location (0x%02X)", status))
+                let codeHex = String(format: "0x%02X", status)
+                lockStatus = .failed(String(localized: "Dongle rejected location (\(codeHex))"))
             }
 
         case .altitudeAck(let success, let status):
@@ -343,14 +347,15 @@ public final class DongleBLEManager {
             ))
 
         case .error(let code, let raw):
+            let localizedError = localizedDongleError(code)
             appendLog(BLEPacketLogEntry(
                 direction: .rx,
                 summary: String(format: "0xCF Error (0x%02X): %@", raw, code.description),
                 data: data
             ))
-            lastDongleError = code.description
+            lastDongleError = localizedError
             if case .sending = lockStatus {
-                lockStatus = .failed(code.description)
+                lockStatus = .failed(localizedError)
             }
 
         case .unknown(let opcode, _):
@@ -382,9 +387,24 @@ public final class DongleBLEManager {
             try? await Task.sleep(for: .seconds(GTPlusProtocol.authTimeoutSeconds))
             guard !Task.isCancelled, let self else { return }
             if !self.handshake.isReadyForLocation && !self.handshake.challengeHandled {
-                self.failHandshake("Handshake timed out after 10 seconds")
+                self.failHandshake(String(localized: "Handshake timed out after 10 seconds"))
                 self.centralManager?.cancelPeripheralConnection(peripheral)
             }
+        }
+    }
+
+    private func localizedDongleError(_ code: GTPlusProtocol.DongleErrorCode) -> String {
+        switch code {
+        case .unsupportedPhone:
+            return String(localized: "Phone does not support this accessory (0x01)")
+        case .mfiReadFailed:
+            return String(localized: "MFi authentication read failed (0x02)")
+        case .iapOpenFailed:
+            return String(localized: "iAP interface open failed (0x03)")
+        case .checksumVerificationFailed:
+            return String(localized: "Checksum / data verification failed (0x04)")
+        case .unknown:
+            return String(localized: "Unknown / location error")
         }
     }
 
@@ -409,19 +429,19 @@ public final class DongleBLEManager {
     private func updateUnavailableState(for cbState: CBManagerState) {
         switch cbState {
         case .poweredOff:
-            state = .bluetoothUnavailable("Bluetooth is turned off. Enable Bluetooth in Settings to connect to your GPS dongle.")
+            state = .bluetoothUnavailable(String(localized: "Bluetooth is turned off. Enable Bluetooth in Settings to connect to your GPS dongle."))
         case .unauthorized:
-            state = .bluetoothUnavailable("Bluetooth permission is denied. Allow Bluetooth access for OpenGTPlus in Settings.")
+            state = .bluetoothUnavailable(String(localized: "Bluetooth permission is denied. Allow Bluetooth access for OpenGTPlus in Settings."))
         case .unsupported:
-            state = .bluetoothUnavailable("Bluetooth Low Energy is not available on this device.")
+            state = .bluetoothUnavailable(String(localized: "Bluetooth Low Energy is not available on this device."))
         case .resetting:
-            state = .bluetoothUnavailable("Bluetooth is resetting…")
+            state = .bluetoothUnavailable(String(localized: "Bluetooth is resetting…"))
         case .unknown:
             state = .idle
         case .poweredOn:
             break
         @unknown default:
-            state = .bluetoothUnavailable("Bluetooth state unavailable.")
+            state = .bluetoothUnavailable(String(localized: "Bluetooth state unavailable."))
         }
     }
 
