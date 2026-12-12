@@ -8,6 +8,7 @@ struct MapWorkspaceView: View {
     let zoomNamespace: Namespace.ID
     let onTapSaveFavorite: () -> Void
 
+    @Namespace private var mapScope
     @State private var lockFeedbackTrigger = 0
     @State private var isMapMoving = false
 
@@ -18,7 +19,7 @@ struct MapWorkspaceView: View {
 
     var body: some View {
         NavigationStack {
-            Map(position: $coordinator.mapCameraPosition) {
+            Map(position: $coordinator.mapCameraPosition, scope: mapScope) {
                 UserAnnotation()
 
                 if let lockedDisplay = coordinator.lockedDisplayCoordinate {
@@ -53,10 +54,8 @@ struct MapWorkspaceView: View {
             }
             .mapStyle(coordinator.mapStyleChoice.mapStyle)
             .mapControls {
-                MapUserLocationButton()
-                MapCompass()
-                MapPitchToggle()
-                MapScaleView()
+                MapCompass(scope: mapScope)
+                MapScaleView(scope: mapScope)
             }
             .onMapCameraChange(frequency: .continuous) { context in
                 if !isMapMoving {
@@ -79,9 +78,17 @@ struct MapWorkspaceView: View {
                 )
             }
             .overlay(alignment: .topTrailing) {
-                // Aligned cleanly in the right-hand map control column directly below Location + 3D.
+                // Single unified VStack guarantees exact 44×44 circle alignment and equal spacing on all devices.
                 GlassEffectContainer(spacing: 10) {
-                    VStack(spacing: 10) {
+                    VStack(alignment: .center, spacing: 10) {
+                        MapUserLocationButton(scope: mapScope)
+                            .frame(width: 44, height: 44)
+                            .glassEffect(.regular.interactive(), in: .circle)
+
+                        MapPitchToggle(scope: mapScope)
+                            .frame(width: 44, height: 44)
+                            .glassEffect(.regular.interactive(), in: .circle)
+
                         MapFavoriteCircleButton(
                             coordinator: coordinator,
                             action: onTapSaveFavorite
@@ -94,9 +101,10 @@ struct MapWorkspaceView: View {
                         }
                     }
                 }
-                .padding(.top, 112)
-                .padding(.trailing, 8)
+                .padding(.top, 10)
+                .padding(.trailing, 12)
             }
+            .mapScope(mapScope)
             .sensoryFeedback(.impact(flexibility: .soft), trigger: lockFeedbackTrigger)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -147,8 +155,6 @@ private struct SpatialReticleAndBubble: View {
     let isMapMoving: Bool
     let onLock: () -> Void
 
-    @State private var showUnlockInfoAlert = false
-
     private var isReady: Bool {
         coordinator.bleManager.state.isReady
     }
@@ -162,17 +168,22 @@ private struct SpatialReticleAndBubble: View {
         return false
     }
 
+    /// Zoom-adaptive hit radius (~3% of visible map height, min 15m) so panning back
+    /// onto the locked green pin reliably recognizes the locked location at any zoom level.
     private var isLockedHere: Bool {
         guard let locked = coordinator.lockedWGS84 else { return false }
-        return CoordinateTransform.distanceMeters(from: locked, to: coordinator.targetWGS84) < 5.0
+        let spanMeters = coordinator.currentMapRegion.span.latitudeDelta * 111_000.0
+        let toleranceMeters = max(15.0, min(500.0, spanMeters * 0.03))
+        return CoordinateTransform.distanceMeters(from: locked, to: coordinator.targetWGS84) <= toleranceMeters
+    }
+
+    private var shouldShowBubble: Bool {
+        !isMapMoving && (!isLockedHere || isSending)
     }
 
     private var glassStyle: Glass {
         guard isReady else {
             return .regular.interactive()
-        }
-        if isLockedHere {
-            return .regular.tint(.green).interactive()
         }
         if isFailed {
             return .regular.tint(.orange).interactive()
@@ -182,14 +193,12 @@ private struct SpatialReticleAndBubble: View {
 
     private var iconName: String {
         if !isReady { return "lock" }
-        if isLockedHere { return "checkmark" }
         if isFailed { return "exclamationmark.lock.fill" }
         return "lock.fill"
     }
 
     private var labelText: String {
         if isSending { return String(localized: "Locking…") }
-        if isLockedHere { return String(localized: "Locked") }
         return String(localized: "Lock")
     }
 
@@ -199,15 +208,13 @@ private struct SpatialReticleAndBubble: View {
                 .scaleEffect(isMapMoving ? 1.14 : 1.0)
                 .animation(.smooth(duration: 0.18), value: isMapMoving)
 
-            if !isMapMoving {
+            if shouldShowBubble {
                 Button {
                     guard isReady else {
                         coordinator.activeModal = .diagnostics
                         return
                     }
-                    if isLockedHere {
-                        showUnlockInfoAlert = true
-                    } else if !isSending {
+                    if !isSending {
                         onLock()
                     }
                 } label: {
@@ -235,17 +242,9 @@ private struct SpatialReticleAndBubble: View {
                 .transition(.scale(scale: 0.82, anchor: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.smooth(duration: 0.22), value: isMapMoving)
+        .animation(.smooth(duration: 0.22), value: shouldShowBubble)
         .animation(.smooth(duration: 0.22), value: isLockedHere)
         .animation(.smooth(duration: 0.22), value: isReady)
-        .alert("Location Locked", isPresented: $showUnlockInfoAlert) {
-            Button("Re-send Lock") {
-                onLock()
-            }
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("The hardware does not support software unlock. Unplug the USB-C dongle to restore real GPS, or pan the map to lock a new location.")
-        }
     }
 }
 
