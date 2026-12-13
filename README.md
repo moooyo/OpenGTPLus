@@ -23,7 +23,14 @@ xcodegen generate
 xcodebuild -project OpenGTPlus.xcodeproj -scheme OpenGTPlus -sdk iphonesimulator test
 ```
 
-To deploy to a physical iPhone, open `OpenGTPlus.xcodeproj` in Xcode, select your personal Development Team under **Signing & Capabilities** (Automatic Signing is enabled with no hardcoded Team ID), plug the GTPlus / MapMX dongle into your iPhone's USB-C port, and run.
+To deploy to a physical iPhone, either open `OpenGTPlus.xcodeproj` in Xcode and select your Development Team under **Signing & Capabilities**, or create a git-ignored `LocalSigning.xcconfig` at the repository root and run the one-command installer:
+
+```bash
+./scripts/install-device.sh            # Build Release, sign, and install to the connected iPhone
+./scripts/install-device.sh --launch   # Install and launch immediately
+```
+
+Plug the GTPlus / MapMX dongle into your iPhone's USB-C port to test live hardware fixes.
 
 ## Privacy & Hardware Security Notes
 
